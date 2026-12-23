@@ -126,7 +126,7 @@ function ns.BuildStylePanel(
     styleControls.unify = unify
     local unifyLabel = PlainText(stylePanel, "GameFontHighlight", 560)
     unifyLabel:SetPoint("LEFT", unify, "RIGHT", 4, 0)
-    unifyLabel:SetText(L["Use this skin in all Forever addons"])
+    unifyLabel:SetText(L["Use this skin in all Profession Toolkit addons"])
 
     local unifyNote = PlainText(stylePanel, "GameFontHighlightSmall", 560)
     unifyNote:SetPoint("TOPLEFT", unifyLabel, "BOTTOMLEFT", 0, -4)
