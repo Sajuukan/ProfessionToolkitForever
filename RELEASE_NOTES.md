@@ -1,0 +1,1 @@
+Skins now come from **Skin-it Forever**, the new name of the Forever Skins library, which the CurseForge app installs for you. Your skin choice and custom skins carry over. Once Skin-it Forever has loaded, you can delete the old `ForeverSkins` folder.

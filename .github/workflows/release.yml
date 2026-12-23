@@ -1,0 +1,37 @@
+name: Package and release
+
+# Runs when a version tag such as v1.2.3 or v1.2.3-beta-1 is pushed.
+# Tags with -beta or -alpha are uploaded to CurseForge as beta/alpha files.
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The tag must match "## Version:" in the .toc, so the zip, the
+      # CurseForge file and the version shown in game always agree.
+      - name: Check the tag matches the TOC version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          toc="$(sed -n 's/^## Version: *//p' ProfessionToolkitForever.toc | tr -d '\r')"
+          if [ "$tag" != "$toc" ]; then
+            echo "Tag $tag does not match the TOC version $toc"
+            exit 1
+          fi
+
+      # v2.7.0 is the packager version that knows WoW Forever (Interface 16001).
+      - uses: BigWigsMods/packager@v2.7.0
+        with:
+          args: -g forever -n "{package-name}-{project-version}"
