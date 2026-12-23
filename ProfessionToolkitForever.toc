@@ -4,6 +4,7 @@
 ## Author: Sajuukan
 ## IconTexture: Interface\AddOns\ProfessionToolkitForever\Media\Icon
 ## Version: 1.1.1
+## X-Curse-Project-ID: 1871125
 ## SavedVariables: ProfessionToolkitForeverDB
 ## OptionalDeps: SkinItForever, MailboxForever, BankItForever, Syndicator
 
