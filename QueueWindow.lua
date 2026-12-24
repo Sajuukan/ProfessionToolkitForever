@@ -545,7 +545,9 @@ local function FillOwnCard(
     else
         card.craftButton:Disable()
     end
-    if ns.Profession.IsShowingRecipe(queue.recipeID) then
+    -- "Craft N" only when it can craft: everything in the bags and the
+    -- recipe showing. A greyed-out button always reads Craft-it.
+    if entry.state == "bags" and ns.Profession.IsShowingRecipe(queue.recipeID) then
         card.craftButton:SetText(string.format(L["Craft %d"], queue.count - queue.crafted))
     else
         card.craftButton:SetText(L["Craft-it"])

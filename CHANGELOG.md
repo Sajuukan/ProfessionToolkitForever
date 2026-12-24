@@ -1,5 +1,10 @@
 # Profession Toolkit Forever Changelog
 
+## 1.2.0-beta-2
+
+- Craft-it only reads "Craft N" when it can craft (everything in your
+  bags); a greyed-out button reads Craft-it even with the recipe showing.
+
 ## 1.2.0-beta-1
 
 - Sub-crafts: when a queue needs something one of your characters can
