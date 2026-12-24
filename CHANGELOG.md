@@ -1,11 +1,6 @@
 # Profession Toolkit Forever Changelog
 
-## 1.2.0-beta-2
-
-- Craft-it only reads "Craft N" when it can craft (everything in your
-  bags); a greyed-out button reads Craft-it even with the recipe showing.
-
-## 1.2.0-beta-1
+## 1.2.0
 
 - Sub-crafts: when a queue needs something one of your characters can
   craft and no character has enough (Bolts of Woolen Cloth for Woolen
@@ -15,9 +10,10 @@
   up, goes away when nothing is left to craft or its parent queue goes,
   and its count follows the parent (no arrows). Remove it with the X to
   stop it coming back for that queue.
-- Craft-it crafts: the first click opens the profession on the recipe
-  with the count filled in, as before; the button then reads "Craft N",
-  and the next click crafts them all.
+- Craft-it crafts: with the recipe showing in the profession window
+  (after clicking Craft-it, or by picking it yourself) and everything in
+  your bags, the button reads "Craft N" and crafts exactly the number
+  still queued.
 
 ## 1.1.2
 
