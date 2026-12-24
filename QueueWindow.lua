@@ -297,6 +297,9 @@ local function BuildCard(content)
         end
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(L["Crafts left to make"])
+        if queue.parentID then
+            GameTooltip:AddLine(string.format(L["Set by the %s queue: it follows what that queue is still short."], tostring(queue.parentName)), 1, 1, 1, true)
+        end
         local perCraft = ns.Queue.GetOutputQty(queue)
         if perCraft > 1 then
             local remaining = queue.count - queue.crafted
@@ -330,9 +333,17 @@ local function BuildCard(content)
 
     card.rows = {}
 
+    -- First click opens the profession on the recipe with the count
+    -- filled in; once it's showing, the button reads "Craft N" and the
+    -- next click crafts them.
     card.craftButton = UI.CreateStyledButton(card, L["Craft-it"], 80, 22, function()
         local queue = ns.db.queues[card.queueID]
-        if queue then
+        if not queue then
+            return
+        end
+        if ns.Profession.IsShowingRecipe(queue.recipeID) then
+            ns.Profession.CraftQueued(queue)
+        else
             ns.Profession.CraftIt(queue)
         end
     end)
@@ -352,6 +363,10 @@ local function BuildCard(content)
             if item.missing > 0 then
                 GameTooltip:AddLine(string.format(L["%d %s missing - see Where to get it"], item.missing, UI.ItemName(item.itemID)), 1, 0.42, 0.42, true)
             end
+        end
+        for _, sub in ipairs(ns.Queue.ListSubs(card.queueID)) do
+            local who = sub.creator == ns.playerKey and "" or (" - " .. sub.creator)
+            GameTooltip:AddLine(string.format(L["Craft %s first (queued)%s"], tostring(sub.recipeName), who), 0.6, 0.8, 1, true)
         end
         GameTooltip:Show()
     end)
@@ -462,17 +477,34 @@ local function FillOwnCard(
     end
     card.entry = entry
     card.removeButton:Show()
-    card.minus:Show()
-    card.plus:Show()
+    local isSub = queue.parentID ~= nil
+    -- A sub-craft's count follows its parent queue, so no arrows and
+    -- no typing in the box.
+    card.minus:SetShown(not isSub)
+    card.plus:SetShown(not isSub)
     card.countBox:Show()
+    if isSub then
+        card.countBox:ClearFocus()
+        card.countBox:Disable()
+    else
+        card.countBox:Enable()
+    end
 
     ns.Queue.EnsureArt(queue)
     card.icon.texture:SetTexture(queue.icon or UI.ItemIcon(queue.outputItemID))
     card.name:SetText(queue.recipeName)
-    -- Your own queue: no "queued by"; note multi-item recipes instead.
+    -- Your own queue: no "queued by"; note what a sub-craft is for, and
+    -- multi-item recipes.
     local perCraft = ns.Queue.GetOutputQty(queue)
+    local notes = {}
+    if isSub then
+        notes[#notes + 1] = string.format(L["for %s"], tostring(queue.parentName))
+    end
     if perCraft > 1 then
-        card.by:SetText(string.format(L["makes %d per craft"], perCraft))
+        notes[#notes + 1] = string.format(L["makes %d per craft"], perCraft)
+    end
+    if #notes > 0 then
+        card.by:SetText(table.concat(notes, " · "))
         card.by:Show()
     else
         card.by:SetText("")
@@ -513,6 +545,11 @@ local function FillOwnCard(
     else
         card.craftButton:Disable()
     end
+    if ns.Profession.IsShowingRecipe(queue.recipeID) then
+        card.craftButton:SetText(string.format(L["Craft %d"], queue.count - queue.crafted))
+    else
+        card.craftButton:SetText(L["Craft-it"])
+    end
     return LayoutOpenPart(card, #entry.items, true, true)
 end
 
@@ -535,7 +572,11 @@ local function FillOtherCard(
     ns.Queue.EnsureArt(queue)
     card.icon.texture:SetTexture(queue.icon or UI.ItemIcon(queue.outputItemID))
     card.name:SetText(queue.recipeName .. " x" .. (queue.count - queue.crafted))
-    card.by:SetText(string.format(L["queued by %s"], queue.creator))
+    if queue.parentID then
+        card.by:SetText(string.format(L["for %s - queued for %s"], tostring(queue.parentName), queue.creator))
+    else
+        card.by:SetText(string.format(L["queued by %s"], queue.creator))
+    end
     card.by:Show()
 
     local entry = creatorStatus[queue.id]
@@ -1078,6 +1119,9 @@ ns.OnMessage("PTF_PROFESSION_HIDDEN", function()
     if shownByDock then
         window:Hide()
         shownByDock = false
+    elseif window:IsShown() then
+        -- Craft N goes back to Craft-it.
+        Refresh()
     end
 end)
 

@@ -201,6 +201,13 @@ function Shopping.Build(creators)
 
     local groups = NewGroups()
     local craftCreator = {}
+    -- Items that already have a sub-craft queue making them.
+    local craftQueued = {}
+    for _, queue in pairs(ns.db.queues) do
+        if queue.subItemID then
+            craftQueued[queue.subItemID] = true
+        end
+    end
 
     for _, job in ipairs(work) do
         local creator, itemID, short = job.creator, job.itemID, job.short
@@ -278,8 +285,12 @@ function Shopping.Build(creators)
                 local amount = group.amounts[itemID]
                 local crafter, craft = ns.Craftables.Find(itemID, craftCreator[itemID])
                 local crafts = math.ceil(amount / craft.outputQty)
+                local text = string.format(L["Craft %d %s - %s (%s)"], amount, ns.UI.ItemName(itemID), crafter, tostring(craft.professionName or craft.recipeName))
+                if craftQueued[itemID] then
+                    text = text .. " " .. L["- queued"]
+                end
                 lines[#lines + 1] = {
-                    text = string.format(L["Craft %d %s - %s (%s)"], amount, ns.UI.ItemName(itemID), crafter, tostring(craft.professionName or craft.recipeName)),
+                    text = text,
                     detail = DescribeCraftMaterials(craft, crafts),
                 }
             end

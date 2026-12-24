@@ -1,5 +1,19 @@
 # Profession Toolkit Forever Changelog
 
+## 1.2.0-beta-1
+
+- Sub-crafts: when a queue needs something one of your characters can
+  craft and no character has enough (Bolts of Woolen Cloth for Woolen
+  Bags), a linked queue for the shortfall is added on whoever can craft
+  it ("for Woolen Bag"). Gather, Buy Reagents and Where to get it then
+  cover its materials too (the Wool Cloth). It shrinks as the items turn
+  up, goes away when nothing is left to craft or its parent queue goes,
+  and its count follows the parent (no arrows). Remove it with the X to
+  stop it coming back for that queue.
+- Craft-it crafts: the first click opens the profession on the recipe
+  with the count filled in, as before; the button then reads "Craft N",
+  and the next click crafts them all.
+
 ## 1.1.2
 
 - The Style page checkbox now reads "Use this skin in all Profession Toolkit

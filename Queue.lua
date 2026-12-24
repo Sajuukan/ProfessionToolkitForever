@@ -72,9 +72,10 @@ end
 -- Adding, changing and removing
 -- ============================================================
 
+-- Your own queue for a recipe (not a linked sub-craft queue).
 function Queue.FindOwn(recipeID)
     for _, queue in pairs(ns.db.queues) do
-        if queue.creator == ns.playerKey and queue.recipeID == recipeID then
+        if queue.creator == ns.playerKey and queue.recipeID == recipeID and not queue.parentID then
             return queue
         end
     end
@@ -177,6 +178,17 @@ function Queue.EnsureArt(queue)
     if not queue.icon and queue.outputItemID and C_Item.GetItemIconByID then
         queue.icon = C_Item.GetItemIconByID(queue.outputItemID)
     end
+    -- Sub-craft queues are made from the saved recipe list, which has no
+    -- profession ID; Craft-it uses it to tell whether the right
+    -- profession is open.
+    if not queue.professionID and C_TradeSkillUI.GetTradeSkillLineForRecipe then
+        local ok, lineID, name, professionID = pcall(C_TradeSkillUI.GetTradeSkillLineForRecipe, queue.recipeID)
+        if ok and ns.SafeNumber(professionID) then
+            queue.professionID = professionID
+            queue.skillLineID = queue.skillLineID or lineID
+            queue.professionName = queue.professionName or name
+        end
+    end
 end
 
 -- Sets how many crafts are left (from the count box).
@@ -214,6 +226,12 @@ function Queue.Remove(queueID)
     local queue = ns.db.queues[queueID]
     if not queue then
         return
+    end
+    -- A sub-craft removed by hand stays removed for that recipe.
+    local parent = queue.parentID and ns.db.queues[queue.parentID]
+    if parent and queue.subItemID then
+        parent.skipSub = parent.skipSub or {}
+        parent.skipSub[queue.subItemID] = true
     end
     UntrackRecipe(queue)
     ns.db.queues[queueID] = nil
@@ -439,6 +457,157 @@ function Queue.GetAccountShortfall()
 end
 
 -- ============================================================
+-- Sub-crafts
+-- When a queue needs something one of your characters can craft
+-- (Bolts of Woolen Cloth for Woolen Bags) and no character holds
+-- enough, a linked queue for the shortfall is added on whoever can
+-- craft it. It follows the shortfall: it shrinks as the items turn
+-- up and goes away when nothing is left to craft or its parent
+-- queue goes. Gather, Buy Reagents and Craft-it then cover its
+-- materials like any other queue. Sub-crafts can have their own
+-- sub-crafts, up to MAX_SUB_DEPTH levels.
+-- ============================================================
+
+local MAX_SUB_DEPTH = 3
+local syncing = false
+
+local function FindSub(
+    parentID,
+    itemID
+)
+    for _, queue in pairs(ns.db.queues) do
+        if queue.parentID == parentID and queue.subItemID == itemID then
+            return queue
+        end
+    end
+    return nil
+end
+
+-- How many of an item your other characters hold (not the crafter):
+-- those are mailed, not crafted.
+local function HeldByOthers(
+    itemID,
+    creator
+)
+    local total = 0
+    for characterKey in pairs(ns.Inventory.GetCharacterKeys()) do
+        if characterKey ~= creator then
+            total = total + ns.Inventory.GetTotal(characterKey, itemID)
+        end
+    end
+    return total
+end
+
+local function NewSubQueue(
+    parent,
+    itemID,
+    crafter,
+    craft,
+    crafts
+)
+    local reagents = {}
+    for index, reagent in ipairs(craft.reagents or {}) do
+        reagents[index] = { itemID = reagent.itemID, perCraft = reagent.perCraft }
+    end
+    local queue = {
+        id = ns.db.nextQueueID,
+        creator = crafter,
+        recipeID = craft.recipeID,
+        recipeName = craft.recipeName,
+        outputItemID = itemID,
+        outputQty = math.max(1, craft.outputQty or 1),
+        professionName = craft.professionName,
+        count = crafts,
+        crafted = 0,
+        reagents = reagents,
+        -- Same time as its parent, so it lists right after it.
+        created = parent.created,
+        parentID = parent.id,
+        parentName = parent.recipeName,
+        subItemID = itemID,
+        depth = (parent.depth or 0) + 1,
+    }
+    ns.db.queues[queue.id] = queue
+    ns.db.nextQueueID = queue.id + 1
+    return queue
+end
+
+-- Brings the linked sub-craft queues in line with what is still
+-- short. Returns true when anything changed.
+function Queue.SyncSubCrafts()
+    if syncing or not ns.db or not ns.db.queues or not ns.Craftables then
+        return false
+    end
+    syncing = true
+    local changed = false
+    local wanted = {}
+
+    for _ = 1, MAX_SUB_DEPTH do
+        local passChanged = false
+        local statusByCreator = {}
+        for _, queue in ipairs(Queue.List()) do
+            if (queue.depth or 0) < MAX_SUB_DEPTH then
+                local status = statusByCreator[queue.creator]
+                if not status then
+                    status = Queue.EvaluateCreator(queue.creator)
+                    statusByCreator[queue.creator] = status
+                end
+                local entry = status[queue.id]
+                for _, item in ipairs(entry and entry.items or {}) do
+                    local itemID = item.itemID
+                    local skipped = queue.skipSub and queue.skipSub[itemID]
+                    local sub = FindSub(queue.id, itemID)
+                    local short = 0
+                    if item.missing > 0 and not skipped then
+                        short = item.missing - HeldByOthers(itemID, queue.creator)
+                    end
+                    local crafter, craft
+                    if short > 0 then
+                        crafter, craft = ns.Craftables.Find(itemID, queue.creator)
+                    end
+                    -- Never a recipe that needs its own output.
+                    if craft and craft.recipeID == queue.recipeID then
+                        crafter, craft = nil, nil
+                    end
+                    if crafter and craft then
+                        local crafts = math.ceil(short / math.max(1, craft.outputQty or 1))
+                        if not sub then
+                            sub = NewSubQueue(queue, itemID, crafter, craft, crafts)
+                            passChanged = true
+                        elseif sub.count - sub.crafted ~= crafts then
+                            sub.count = sub.crafted + crafts
+                            passChanged = true
+                        end
+                        wanted[sub.id] = true
+                    end
+                end
+            end
+        end
+        changed = changed or passChanged
+        if not passChanged then
+            break
+        end
+    end
+
+    -- Sub-crafts with nothing left to make, or whose parent is gone.
+    for queueID, queue in pairs(ns.db.queues) do
+        if queue.parentID and (not wanted[queueID] or not ns.db.queues[queue.parentID]) then
+            ns.db.queues[queueID] = nil
+            changed = true
+        end
+    end
+    syncing = false
+    return changed
+end
+
+-- Sub-craft queues of a queue, for the cards.
+function Queue.ListSubs(parentID)
+    return Queue.List(function(queue)
+        return queue.parentID == parentID
+    end)
+end
+
+-- ============================================================
 -- Craft counting (spell ID equals recipe ID on build 71309)
 -- ============================================================
 
@@ -454,7 +623,21 @@ ns.On("UNIT_SPELLCAST_SUCCEEDED", function(unit, castGUID, spellID)
     if not recipeID then
         return
     end
-    local queue = Queue.FindOwn(recipeID)
+    -- A sub-craft queue for this recipe counts first: its crafts feed
+    -- the queue above it, and it follows the shortfall from there.
+    local queue
+    for _, candidate in pairs(ns.db.queues) do
+        if candidate.creator == ns.playerKey and candidate.recipeID == recipeID and candidate.parentID then
+            queue = candidate
+            break
+        end
+    end
+    if queue then
+        queue.crafted = queue.crafted + 1
+        ns.Fire("PTF_QUEUES_CHANGED")
+        return
+    end
+    queue = Queue.FindOwn(recipeID)
     if not queue then
         return
     end

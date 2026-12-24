@@ -176,7 +176,14 @@ function Profession.CheckRecipeChanged()
         Profession.ResetQueueCount()
         Profession.EndHoldIfOtherRecipe(recipeID)
         Profession.UpdateQueueButton()
+        -- Craft-it reads "Craft N" on the card for the recipe showing.
+        ns.Fire("PTF_REFRESH")
     end
+end
+
+-- True when the profession window is open on this recipe.
+function Profession.IsShowingRecipe(recipeID)
+    return Profession.IsOpen() and Profession.GetSelectedRecipeID() == recipeID
 end
 
 -- ============================================================
@@ -452,6 +459,37 @@ function Profession.CraftIt(queue)
 end
 
 -- ============================================================
+-- Craft N (Craft-it's second click)
+-- With the recipe showing, crafts what is left of the queue: puts
+-- the number in the game's craft count box and clicks the game's own
+-- Create button, so the game picks the reagents just as when you
+-- click Create yourself. It must come from a click, which it does.
+-- ============================================================
+
+function Profession.CraftQueued(queue)
+    if InCombatLockdown() then
+        ns.Print(L["not available in combat."])
+        return
+    end
+    local remaining = Remaining(queue)
+    local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
+    local create = type(page) == "table" and page.CreateButton
+    Profession.SetCraftCount(queue.recipeID, remaining)
+    ns.Debug.Log("Craft " .. remaining .. " " .. tostring(queue.recipeName))
+    if type(create) == "table" and create.Click then
+        if create.IsEnabled and not create:IsEnabled() then
+            ns.Print(string.format(L["can't craft %s right now. Check the recipe in the profession window."], tostring(queue.recipeName)))
+            return
+        end
+        create:Click()
+        return
+    end
+    if C_TradeSkillUI.CraftRecipe then
+        C_TradeSkillUI.CraftRecipe(queue.recipeID, remaining)
+    end
+end
+
+-- ============================================================
 -- Events
 -- ============================================================
 
@@ -472,6 +510,7 @@ ns.On("TRADE_SKILL_SHOW", function()
 end)
 
 ns.On("TRADE_SKILL_CLOSE", function()
+    Profession.lastRecipeID = nil
     ns.Fire("PTF_PROFESSION_HIDDEN")
 end)
 

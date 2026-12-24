@@ -8,7 +8,7 @@ local L = ns.L
 -- the current character's key and the slash command.
 -- ============================================================
 
-ns.VERSION = "1.1.2"
+ns.VERSION = "1.2.0-beta-1"
 ns.DB_VERSION = 1
 ns.PREFIX = "|cff33ccffProfession Toolkit|r: "
 
@@ -109,7 +109,14 @@ function ns.OnMessage(
     list[#list + 1] = callback
 end
 
+-- Queues or holdings changing can change what sub-crafts are needed,
+-- so linked sub-craft queues are brought up to date first.
 function ns.Fire(messageName, ...)
+    if (messageName == "PTF_QUEUES_CHANGED" or messageName == "PTF_INVENTORY_CHANGED")
+        and ns.Queue and ns.Queue.SyncSubCrafts and ns.Queue.SyncSubCrafts()
+        and messageName ~= "PTF_QUEUES_CHANGED" then
+        Dispatch("PTF_QUEUES_CHANGED")
+    end
     Dispatch(messageName, ...)
 end
 

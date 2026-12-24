@@ -3,7 +3,7 @@
 ## Notes: Queue recipes, gather and buy their reagents, mail them to the crafter, and see which character holds what. Works alone or alongside Mailbox Forever and Bank-it Forever. Type /ptf.
 ## Author: Sajuukan
 ## IconTexture: Interface\AddOns\ProfessionToolkitForever\Media\Icon
-## Version: 1.1.2
+## Version: 1.2.0-beta-1
 ## X-Curse-Project-ID: 1871125
 ## SavedVariables: ProfessionToolkitForeverDB
 ## OptionalDeps: SkinItForever, MailboxForever, BankItForever, Syndicator
