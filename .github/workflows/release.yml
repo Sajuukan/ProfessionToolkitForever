@@ -1,11 +1,14 @@
 name: Package and release
 
-# Runs when a version tag such as v1.2.3 or v1.2.3-beta-1 is pushed.
-# Tags with -beta or -alpha are uploaded to CurseForge as beta/alpha files.
+# Runs when a version tag such as 1.2.3 or 1.2.3-beta-1 is created (for
+# example by publishing a release on GitHub). A leading "v" also works, but
+# then it ends up in the file name. Tags with -beta or -alpha are uploaded to
+# CurseForge as beta/alpha files.
 on:
   push:
     tags:
-      - "v*"
+      - "[0-9]*"
+      - "v[0-9]*"
 
 jobs:
   release:
@@ -16,7 +19,7 @@ jobs:
       CF_API_KEY: ${{ secrets.CF_API_KEY }}
       GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 

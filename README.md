@@ -15,6 +15,6 @@ Queue recipes, see where every reagent is, and gather, buy, mail and craft them.
 
 ## Releasing
 
-Releases are built and uploaded by GitHub Actions. Set `## Version:` in `ProfessionToolkitForever.toc`, write the notes for this version in `RELEASE_NOTES.md`, commit, then push a tag `v<version>` (for example `v1.2.3`, or `v1.2.3-beta-1` for a beta).
+Releases are built and uploaded by GitHub Actions. Set `## Version:` in `ProfessionToolkitForever.toc`, write the notes for this version in `RELEASE_NOTES.md`, commit, then publish a release on GitHub with a new tag that is just the version (for example `1.2.3`, or `1.2.3-beta-1` ticked as a pre-release).
 
 *Developed by Sajuukan with the help of Claude AI.*
