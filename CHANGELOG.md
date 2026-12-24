@@ -1,6 +1,6 @@
 # Profession Toolkit Forever Changelog
 
-## 1.1.2-beta-1
+## 1.1.2
 
 - The Style page checkbox now reads "Use this skin in all Profession Toolkit
   addons" (was "all Forever addons"). Your setting is unchanged.
