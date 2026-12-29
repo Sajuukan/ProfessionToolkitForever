@@ -21,6 +21,6 @@ Releases are built and uploaded by GitHub Actions. Set `## Version:` in `Profess
 
 All rights reserved; see [LICENSE](LICENSE). The add-on is free to download and use, and its source is public, but please ask before copying or re-uploading it.
 
-Item and recipe information comes from World of Warcraft (© Blizzard Entertainment), read with the help of [wago.tools](https://wago.tools) and wow-forever-kb.
+Item and recipe information comes from World of Warcraft (© Blizzard Entertainment), read with the help of [wago.tools](https://wago.tools) and [wow-forever-kb](https://github.com/gBlaku/wow-forever-kb).
 
 *Developed by Sajuukan with the help of Claude AI.*
