@@ -4,6 +4,9 @@ name: Package and release
 # example by publishing a release on GitHub). A leading "v" also works, but
 # then it ends up in the file name. Tags with -beta or -alpha are uploaded to
 # CurseForge as beta/alpha files.
+#
+# The shared offline tests run first; if any check fails, nothing is
+# packaged or uploaded.
 on:
   push:
     tags:
@@ -11,7 +14,11 @@ on:
       - "v[0-9]*"
 
 jobs:
+  test:
+    uses: Sajuukan/ProfessionToolkitForever/.github/workflows/test-suite.yml@main
+
   release:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: write

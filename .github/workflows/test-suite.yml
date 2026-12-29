@@ -1,0 +1,61 @@
+name: Test suite
+
+# The shared offline tests for all five Profession Toolkit addons. They load
+# together (each depends on another), so every test run checks out all five
+# side by side, like Interface/AddOns. The repository that started the run is
+# checked out at the commit being tested; the other four at main.
+#
+# Called by test.yml (every push) and release.yml (before packaging) in each
+# addon's repository.
+on:
+  workflow_call:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Forever Categories
+        uses: actions/checkout@v5
+        with:
+          repository: Sajuukan/ForeverCategories
+          ref: ${{ github.repository == 'Sajuukan/ForeverCategories' && github.sha || 'main' }}
+          path: ForeverCategories
+
+      - name: Check out Skin-it Forever
+        uses: actions/checkout@v5
+        with:
+          repository: Sajuukan/SkinItForever
+          ref: ${{ github.repository == 'Sajuukan/SkinItForever' && github.sha || 'main' }}
+          path: SkinItForever
+
+      - name: Check out Profession Toolkit Forever
+        uses: actions/checkout@v5
+        with:
+          repository: Sajuukan/ProfessionToolkitForever
+          ref: ${{ github.repository == 'Sajuukan/ProfessionToolkitForever' && github.sha || 'main' }}
+          path: ProfessionToolkitForever
+
+      - name: Check out Mailbox Forever
+        uses: actions/checkout@v5
+        with:
+          repository: Sajuukan/MailboxForever
+          ref: ${{ github.repository == 'Sajuukan/MailboxForever' && github.sha || 'main' }}
+          path: MailboxForever
+
+      - name: Check out Bank-it Forever
+        uses: actions/checkout@v5
+        with:
+          repository: Sajuukan/BankItForever
+          ref: ${{ github.repository == 'Sajuukan/BankItForever' && github.sha || 'main' }}
+          path: BankItForever
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # lupa 2.x includes a Lua 5.1 runtime, the version WoW uses.
+      - name: Install lupa
+        run: python -m pip install "lupa==2.8"
+
+      - name: Run the tests
+        run: python -I ProfessionToolkitForever/tests/run_all.py "$GITHUB_WORKSPACE"

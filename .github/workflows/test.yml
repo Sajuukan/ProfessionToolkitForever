@@ -1,0 +1,14 @@
+name: Tests
+
+# Runs the shared offline tests (kept in Profession Toolkit Forever's tests
+# folder) on every push, so each commit shows a tick or a cross on GitHub.
+# Nothing is packaged or uploaded here.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  test:
+    uses: Sajuukan/ProfessionToolkitForever/.github/workflows/test-suite.yml@main
