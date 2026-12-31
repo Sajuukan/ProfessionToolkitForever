@@ -14,6 +14,11 @@ local CHECKBOXES = {
     { key = "showMailPanels", label = L["Show other characters' queues on the Send Mail tab"] },
     { key = "showTooltip", label = L["Show queue needs and who has them in item tooltips"] },
     { key = "showMinimapButton", label = L["Show the minimap button"] },
+    {
+        key = "autoReplaceEnchant",
+        label = L["Automatically accept 'Replace enchant?' when crafting"],
+        note = L["Your existing enchant will be replaced without asking. Useful when levelling Enchanting on your own gear."],
+    },
 }
 
 local category
@@ -254,6 +259,13 @@ local function BuildPanel()
         label:SetPoint("LEFT", checkbox, "RIGHT", 4, 0)
         label:SetText(option.label)
         offsetY = offsetY - 30
+
+        if option.note then
+            local note = PlainText(optionsPanel, "GameFontDisableSmall", 520)
+            note:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -2)
+            note:SetText(option.note)
+            offsetY = offsetY - 14
+        end
     end
 
     -- Window scale: queue window and mail panel. Same slider and

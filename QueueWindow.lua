@@ -360,8 +360,8 @@ local function BuildCard(content)
             if waiting > 0 then
                 GameTooltip:AddLine(string.format(L["%d %s waiting in your bank or mail"], waiting, UI.ItemName(item.itemID)), 1, 0.72, 0.3, true)
             end
-            if item.missing > 0 then
-                GameTooltip:AddLine(string.format(L["%d %s missing - see Where to get it"], item.missing, UI.ItemName(item.itemID)), 1, 0.42, 0.42, true)
+            if item.toGet > 0 then
+                GameTooltip:AddLine(string.format(L["%d %s missing - see Where to get it"], item.toGet, UI.ItemName(item.itemID)), 1, 0.42, 0.42, true)
             end
         end
         for _, sub in ipairs(ns.Queue.ListSubs(card.queueID)) do
@@ -799,6 +799,20 @@ Refresh = function()
     local others = ns.Queue.ListOthers()
     local ownStatus = ns.Queue.EvaluateCreator(ns.playerKey)
 
+    -- Craft All: only for a character with something ready (or an
+    -- enchant box to accept).
+    local anyReady = ns.Profession.FindReplaceEnchantPopup() ~= nil
+    for _, queue in ipairs(own) do
+        if ownStatus[queue.id].state == "bags" then
+            anyReady = true
+        end
+    end
+    if anyReady then
+        window.craftAll:Enable()
+    else
+        window.craftAll:Disable()
+    end
+
     -- Summary line.
     -- Same three groups as the cards: ready, to gather, missing.
     local readyCount, gatherCount, missingCount = 0, 0, 0
@@ -1034,7 +1048,33 @@ local function BuildWindow()
         GameTooltip:Hide()
     end)
 
-    local notice = UI.CreateText(window, "GameFontNormal", CARD_WIDTH - 130)
+    -- Craft All: one press per step through this character's queues
+    -- (see Profession.CraftAll).
+    local craftAll = UI.CreateStyledButton(window, L["Craft All"], 96, 22, function()
+        ns.Profession.CraftAll()
+    end)
+    UI.SkinnableButton(craftAll, "primary")
+    craftAll:SetPoint("RIGHT", resetButton, "LEFT", -6, 0)
+    craftAll:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Craft All"])
+        GameTooltip:AddLine(L["Works through this character's queues, sub-crafts first. Press it once for each step."], 1, 1, 1, true)
+        local step = ns.Profession.CraftAllNextStep()
+        if step then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(string.format(L["Next: %s"], step), 0.4, 1, 0.4, true)
+        else
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(L["Nothing is ready to craft yet."], 1, 0.5, 0.25, true)
+        end
+        GameTooltip:Show()
+    end)
+    craftAll:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+    window.craftAll = craftAll
+
+    local notice = UI.CreateText(window, "GameFontNormal", CARD_WIDTH - 236)
     UI.SetTextRole(notice, C.ORANGE)
     notice:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", 14, 16)
     notice:Hide()

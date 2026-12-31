@@ -36,8 +36,8 @@ local function BuildGatherPlan()
         local status = ns.Queue.EvaluateCreator(creator)
         for _, entry in pairs(status) do
             for _, item in ipairs(entry.items) do
-                if item.missing > 0 then
-                    wantInBags[item.itemID] = (wantInBags[item.itemID] or 0) + item.missing
+                if item.toGet > 0 then
+                    wantInBags[item.itemID] = (wantInBags[item.itemID] or 0) + item.toGet
                 end
             end
         end

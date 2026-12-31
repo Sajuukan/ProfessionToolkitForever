@@ -8,7 +8,7 @@ local L = ns.L
 -- the current character's key and the slash command.
 -- ============================================================
 
-ns.VERSION = "1.2.1-beta-1"
+ns.VERSION = "1.3.0-beta-2"
 ns.DB_VERSION = 1
 ns.PREFIX = "|cff33ccffProfession Toolkit|r: "
 
@@ -18,6 +18,9 @@ local SETTING_DEFAULTS = {
     trackRecipes = true,
     showMailPanels = true,
     showMinimapButton = true,
+    -- Craft All: accept the game's "Replace enchant?" box. Off unless
+    -- the player turns it on (it replaces good enchants too).
+    autoReplaceEnchant = false,
     scale = 1,
     minimapAngle = 200,
     -- "Default" is Profession Toolkit's own look (see Skin.lua).

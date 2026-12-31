@@ -1010,6 +1010,113 @@ unknown = rt.eval("""function(ptf)
 end""")(PTF)
 check("patch check: unknown trade goods noted, listed with profession, dropped once known", unknown == "true,true,true,true,true", unknown)
 
+# Craft All: sub-crafts first, enchant box accepted by a press or by the setting
+craftall = rt.eval("""function(ptf)
+  local out = {}
+  local db = ProfessionToolkitForeverDB
+  local savedQueues, savedEval = db.queues, ptf.Queue.EvaluateCreator
+  db.queues = {
+    [901] = { id = 901, creator = ptf.playerKey, recipeID = 5001, recipeName = "Woolen Bag", count = 1, crafted = 0, created = 10, reagents = {} },
+    [902] = { id = 902, creator = ptf.playerKey, recipeID = 5002, recipeName = "Bolt of Woolen Cloth", count = 3, crafted = 0, created = 10,
+              parentID = 901, depth = 1, reagents = {} },
+    [903] = { id = 903, creator = "Someone Else", recipeID = 5003, recipeName = "Other", count = 1, crafted = 0, created = 1, reagents = {} },
+  }
+  local states = { [901] = "bags", [902] = "bags", [903] = "bags" }
+  ptf.Queue.EvaluateCreator = function()
+    local status = {}
+    for id, state in pairs(states) do status[id] = { state = state, items = {} } end
+    return status
+  end
+  local nextQueue = ptf.Profession.NextCraftAllQueue()
+  out[#out + 1] = tostring(nextQueue and nextQueue.id)          -- 902: the sub-craft first
+  states[902] = "missing"
+  nextQueue = ptf.Profession.NextCraftAllQueue()
+  out[#out + 1] = tostring(nextQueue and nextQueue.id)          -- 901 once the sub-craft isn't ready
+  states[901] = "ready"
+  out[#out + 1] = tostring(ptf.Profession.NextCraftAllQueue())  -- nil: nothing in the bags
+
+  -- The enchant box: a press accepts it, and nothing else happens.
+  local clicks = 0
+  StaticPopup1 = CreateFrame("Frame"); StaticPopup1.which = "REPLACE_ENCHANT"; StaticPopup1:Show()
+  StaticPopup1Button1 = CreateFrame("Button")
+  StaticPopup1Button1.Click = function() clicks = clicks + 1 end
+  ptf.Profession.CraftAll()
+  out[#out + 1] = tostring(clicks)                               -- 1
+  -- Setting off: the box waits for a press. On: accepted at once.
+  db.settings.autoReplaceEnchant = false
+  FireEvent("REPLACE_ENCHANT"); RunTimers()
+  out[#out + 1] = tostring(clicks)                               -- still 1
+  db.settings.autoReplaceEnchant = true
+  FireEvent("REPLACE_ENCHANT"); RunTimers()
+  out[#out + 1] = tostring(clicks)                               -- 2
+  db.settings.autoReplaceEnchant = false
+  StaticPopup1:Hide()
+  -- Another kind of popup is never clicked.
+  StaticPopup1.which = "DELETE_ITEM"; StaticPopup1:Show()
+  db.settings.autoReplaceEnchant = true
+  FireEvent("REPLACE_ENCHANT"); RunTimers()
+  ptf.Profession.CraftAll()
+  out[#out + 1] = tostring(clicks)                               -- still 2
+  db.settings.autoReplaceEnchant = false
+  StaticPopup1:Hide(); StaticPopup1 = nil; StaticPopup1Button1 = nil
+
+  db.queues, ptf.Queue.EvaluateCreator = savedQueues, savedEval
+  return table.concat(out, ",")
+end""")(PTF)
+check("craft all: sub-craft first, then oldest; enchant box by press or setting, never another popup",
+      craftall == "902,901,nil,1,1,2,2", craftall)
+
+# Sub-crafts: the crafter's own materials come before an alt's stock
+ownfirst = rt.eval("""function(ptf)
+  local BRONZE, COPPER, TIN, ORE = 2841, 2840, 3576, 2770
+  for id in pairs(ptf.db.queues) do ptf.db.queues[id] = nil end
+  for b = 0, 7 do containers[b] = {} end
+  local me = ptf.GetCharacter(ptf.playerKey)
+  local alt = ptf.GetCharacter("Alt - Realm")
+  ptf.db.craftables[BRONZE] = { [ptf.playerKey] = { recipeID = 2659, recipeName = "Smelt Bronze",
+    professionName = "Mining", outputQty = 2, reagents = { { itemID = COPPER, perCraft = 1 }, { itemID = TIN, perCraft = 1 } } } }
+  ptf.db.craftables[COPPER] = { [ptf.playerKey] = { recipeID = 2657, recipeName = "Smelt Copper",
+    professionName = "Mining", outputQty = 1, reagents = { { itemID = ORE, perCraft = 1 } } } }
+  -- The crafter needs 6 bronze and has none, but has copper ore in the
+  -- bags and tin bars in the bank. The alt has 6 bronze in its bank.
+  containers[0][1] = { itemID = ORE, stackCount = 2 }
+  me.bank = { [TIN] = 5 }
+  alt.bags = {}; alt.bank = { [BRONZE] = 6 }; alt.mail = {}
+  ptf.db.queues[960] = { id = 960, creator = ptf.playerKey, recipeID = 2741, recipeName = "Bronze Mace",
+    count = 1, crafted = 0, reagents = { { itemID = BRONZE, perCraft = 6 } }, created = 100, icon = 1, outputItemID = 2848 }
+  ptf.Fire("PTF_QUEUES_CHANGED")
+  local function sub(parent, itemID)
+    for _, q in pairs(ptf.db.queues) do if q.parentID == parent and q.subItemID == itemID then return q end end
+  end
+  local out = {}
+  -- 2 ore make 2 copper, with 2 tin: 2 smelts = 4 bronze from the
+  -- crafter's own stock. The other 2 come from the alt.
+  local bronze = sub(960, BRONZE)
+  out[#out + 1] = tostring(bronze and (bronze.count - bronze.crafted))          -- 2 smelts
+  local copper = bronze and sub(bronze.id, COPPER)
+  out[#out + 1] = tostring(copper and (copper.count - copper.crafted))          -- 2 copper
+  local status = ptf.Queue.EvaluateCreator(ptf.playerKey)
+  local item = status[960].items[1]
+  out[#out + 1] = item.covered .. "/" .. item.toGet                             -- 4 made, 2 to get
+  -- An alt's mail panel asks only for the 2 the crafter can't make.
+  local contribution = ptf.Queue.GetContribution(ptf.db.queues[960], status)
+  out[#out + 1] = tostring(contribution[1] and contribution[1].missing)          -- 2
+  -- No ore and no tin: the alt's bronze is mailed, nothing crafted.
+  containers[0][1] = nil
+  me.bank = {}
+  ptf.Fire("PTF_INVENTORY_CHANGED")
+  out[#out + 1] = tostring(sub(960, BRONZE) == nil)
+  ptf.Queue.Remove(960)
+  for id in pairs(ptf.db.queues) do ptf.db.queues[id] = nil end
+  ptf.db.craftables[BRONZE] = nil; ptf.db.craftables[COPPER] = nil
+  alt.bank = {}
+  for b = 0, 7 do containers[b] = {} end
+  for i = 1, 6 do RunTimers() end
+  return table.concat(out, ",")
+end""")(PTF)
+check("sub-crafts: the crafter's own materials (and sub-crafts of them) come before an alt's stock",
+      ownfirst == "2,2,4/2,2,true", ownfirst)
+
 printed = [m for m in rt.eval("printed").values() if "error" in m.lower()]
 check("chat: no error messages printed", not printed, printed[:3])
 

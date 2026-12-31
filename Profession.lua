@@ -490,6 +490,146 @@ function Profession.CraftQueued(queue)
 end
 
 -- ============================================================
+-- Craft All
+-- One press does one step for this character's queues: accepts a
+-- "Replace enchant?" box if one is showing, otherwise opens the next
+-- craftable recipe or, when it's showing, crafts what's left of it.
+-- Sub-queues come first (their crafts feed the queue above), then
+-- oldest first. Every step comes from the player's press: the game
+-- needs a real click to start each craft.
+-- ============================================================
+
+-- The game's "Replace enchant?" box, if showing.
+function Profession.FindReplaceEnchantPopup()
+    for index = 1, (STATICPOPUP_NUMDIALOGS or 4) do
+        local popup = _G["StaticPopup" .. index]
+        if type(popup) == "table" and popup.IsShown and popup:IsShown() and popup.which == "REPLACE_ENCHANT" then
+            local accept = _G["StaticPopup" .. index .. "Button1"] or popup.button1
+            if type(accept) == "table" and accept.Click then
+                return popup, accept
+            end
+        end
+    end
+    return nil
+end
+
+local function AcceptReplaceEnchant()
+    local _, accept = Profession.FindReplaceEnchantPopup()
+    if accept then
+        ns.Debug.Log("Craft All: accept Replace enchant")
+        accept:Click()
+        return true
+    end
+    return false
+end
+
+-- True while a craft (or a batch of them) is under way.
+local function IsCrafting()
+    local tradeSkill = C_TradeSkillUI
+    if tradeSkill.IsRecipeRepeating and tradeSkill.IsRecipeRepeating() then
+        return true
+    end
+    if UnitCastingInfo then
+        local name = UnitCastingInfo("player")
+        if name ~= nil and not ns.IsSecret(name) then
+            return true
+        end
+    end
+    return false
+end
+
+-- The queue Craft All works on next, or nil: this character's queues
+-- with everything in the bags, sub-queues first (deepest first),
+-- then oldest first.
+function Profession.NextCraftAllQueue()
+    local status = ns.Queue.EvaluateCreator(ns.playerKey)
+    local ready = {}
+    for _, queue in ipairs(ns.Queue.ListOwn()) do
+        local entry = status[queue.id]
+        if entry and entry.state == "bags" and queue.count > queue.crafted then
+            ready[#ready + 1] = queue
+        end
+    end
+    table.sort(ready, function(a, b)
+        local depthA = a.parentID and (a.depth or 1) or 0
+        local depthB = b.parentID and (b.depth or 1) or 0
+        if depthA ~= depthB then
+            return depthA > depthB
+        end
+        if a.created ~= b.created then
+            return a.created < b.created
+        end
+        return a.id < b.id
+    end)
+    return ready[1]
+end
+
+function Profession.CraftAll()
+    if InCombatLockdown() then
+        ns.Print(L["not available in combat."])
+        return
+    end
+    if AcceptReplaceEnchant() then
+        return
+    end
+    if IsCrafting() then
+        ns.Print(L["still crafting. Press Craft All again when it finishes."])
+        return
+    end
+    local queue = Profession.NextCraftAllQueue()
+    if not queue then
+        if #ns.Queue.ListOwn() > 0 then
+            ns.Print(L["nothing is ready to craft yet. Gather the materials into your bags first."])
+        else
+            ns.Print(L["no queues to craft."])
+        end
+        return
+    end
+    if Profession.IsShowingRecipe(queue.recipeID) then
+        ns.HideQueueNotice()
+        Profession.CraftQueued(queue)
+        return
+    end
+    Profession.CraftIt(queue)
+    ns.ShowQueueNotice(string.format(L["Press Craft All again to craft %s."], tostring(queue.recipeName)), 10)
+end
+
+-- Text for the button's tooltip: what the next press does.
+function Profession.CraftAllNextStep()
+    if Profession.FindReplaceEnchantPopup() then
+        return L["Accept the \"Replace enchant?\" box."]
+    end
+    local queue = Profession.NextCraftAllQueue()
+    if not queue then
+        return nil
+    end
+    local remaining = queue.count - queue.crafted
+    if Profession.IsShowingRecipe(queue.recipeID) then
+        return string.format(L["Craft %d %s."], remaining, tostring(queue.recipeName))
+    end
+    return string.format(L["Open %s."], tostring(queue.recipeName))
+end
+
+-- With the setting on, accept the box as soon as it appears. If the
+-- game doesn't allow that without a click, the next Craft All press
+-- accepts it instead.
+local function AfterReplaceEnchantShown()
+    if ns.db.settings.autoReplaceEnchant then
+        AcceptReplaceEnchant()
+    end
+    -- Lets Craft All accept the box even with nothing else ready.
+    ns.Fire("PTF_QUEUES_CHANGED")
+end
+
+local function OnReplaceEnchant()
+    if C_Timer and C_Timer.After then
+        C_Timer.After(0, AfterReplaceEnchantShown)
+    else
+        AfterReplaceEnchantShown()
+    end
+end
+
+-- ============================================================
 -- Events
 -- ============================================================
 
@@ -518,3 +658,5 @@ ns.On("TRADE_SKILL_LIST_UPDATE", function()
     RecordProfession()
     Profession.CheckRecipeChanged()
 end)
+
+ns.On("REPLACE_ENCHANT", OnReplaceEnchant)

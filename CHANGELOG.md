@@ -1,5 +1,27 @@
 # Profession Toolkit Forever Changelog
 
+## 1.3.0-beta-2
+
+- Sub-crafts now use the crafter's own materials first. If the crafter can
+  make a missing material from what's in their own bags, bank or mail
+  (following their own recipes down, such as copper ore to copper bars to
+  bronze bars), a sub-craft queue makes it, even when an alt holds some.
+  Only what the crafter can't make is left for alts to mail. Alts' mail
+  panels, Gather, Buy Reagents and Where to get it no longer ask for what
+  the crafter's sub-craft queue is making.
+
+## 1.3.0-beta-1
+
+- Craft All: a button at the bottom of the queue window that works through
+  this character's queues, sub-crafts first, then oldest first. Each press
+  does the next step: opens the next recipe, crafts what's left of it, or
+  accepts a "Replace enchant?" box. The game needs a press for each craft,
+  so it can't run the whole queue by itself.
+- New setting, off by default: "Automatically accept 'Replace enchant?' when
+  crafting". With it on, the box is accepted as soon as it appears (handy
+  when levelling Enchanting on your own gear). If the game won't allow that,
+  the next Craft All press accepts it.
+
 ## 1.2.1-beta-1
 
 - Report a problem: a button at the top right of the settings page (and

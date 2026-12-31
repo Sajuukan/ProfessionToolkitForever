@@ -285,8 +285,11 @@ end
 
 -- Returns status[queueID] = {
 --   state = "bags" | "ready" | "missing",
---   items = { { itemID, need, inBags, total, missing } }
+--   items = { { itemID, need, inBags, total, missing, covered, toGet } }
 -- }
+-- missing: what the crafter doesn't hold. covered: the part of that
+-- their own sub-craft queue is making. toGet: the rest, which other
+-- characters mail or a vendor sells.
 function Queue.EvaluateCreator(creator)
     local queues = Queue.List(function(queue)
         return queue.creator == creator
@@ -326,12 +329,23 @@ function Queue.EvaluateCreator(creator)
             if total < need then
                 allHeld = false
             end
+            local missing = need - total
+            local covered = 0
+            if missing > 0 then
+                for _, sub in pairs(ns.db.queues) do
+                    if sub.parentID == queue.id and sub.subItemID == itemID then
+                        covered = math.min(missing, math.max(0, sub.count - sub.crafted) * math.max(1, sub.outputQty or 1))
+                    end
+                end
+            end
             items[#items + 1] = {
                 itemID = itemID,
                 need = need,
                 inBags = inBags,
                 total = total,
-                missing = need - total,
+                missing = missing,
+                covered = covered,
+                toGet = missing - covered,
             }
         end
 
@@ -361,16 +375,16 @@ function Queue.GetContribution(
         return result
     end
     for _, item in ipairs(entry.items) do
-        if item.missing > 0 then
+        if item.toGet > 0 then
             local inBags = ns.Inventory.GetLiveBagCount(item.itemID)
             local _, inBank, inMail = ns.Inventory.GetCounts(ns.playerKey, item.itemID)
             result[#result + 1] = {
                 itemID = item.itemID,
-                missing = item.missing,
+                missing = item.toGet,
                 inBags = inBags,
                 inBank = inBank,
                 inMail = inMail,
-                send = math.min(item.missing, inBags),
+                send = math.min(item.toGet, inBags),
             }
         end
     end
@@ -393,7 +407,7 @@ function Queue.GetCreatorContribution(
         local entry = creatorStatus[queue.id]
         local needsSomething = false
         for _, item in ipairs(entry and entry.items or {}) do
-            if item.missing > 0 then
+            if item.toGet > 0 then
                 needsSomething = true
                 local total = byItem[item.itemID]
                 if not total then
@@ -401,7 +415,7 @@ function Queue.GetCreatorContribution(
                     byItem[item.itemID] = total
                     result[#result + 1] = total
                 end
-                total.missing = total.missing + item.missing
+                total.missing = total.missing + item.toGet
             end
         end
         if needsSomething then
@@ -431,8 +445,8 @@ function Queue.GetAccountShortfall()
         local status = Queue.EvaluateCreator(creator)
         for _, entry in pairs(status) do
             for _, item in ipairs(entry.items) do
-                if item.missing > 0 then
-                    missingByItem[item.itemID] = (missingByItem[item.itemID] or 0) + item.missing
+                if item.toGet > 0 then
+                    missingByItem[item.itemID] = (missingByItem[item.itemID] or 0) + item.toGet
                 end
             end
         end
@@ -498,6 +512,50 @@ local function HeldByOthers(
     return total
 end
 
+-- How many of an item the crafter could make from their own bags,
+-- bank and mail, following their own sub-recipes down (copper ore
+-- to copper bars to bronze bars). Not counting what they already
+-- hold of the item itself.
+-- What the crafter holds: live bags for the character you're on
+-- (as EvaluateCreator counts them), saved counts for the rest.
+local function OwnHeld(
+    creator,
+    itemID
+)
+    local bags, bank, mail, transit = ns.Inventory.GetCounts(creator, itemID)
+    if creator == ns.playerKey then
+        bags = ns.Inventory.GetLiveBagCount(itemID)
+    end
+    return bags + bank + mail + transit
+end
+
+local function OwnMakeable(
+    creator,
+    itemID,
+    depth,
+    seen
+)
+    if depth > MAX_SUB_DEPTH or seen[itemID] then
+        return 0
+    end
+    local crafter, craft = ns.Craftables.Find(itemID, creator)
+    if crafter ~= creator or not craft or not craft.reagents or #craft.reagents == 0 then
+        return 0
+    end
+    seen[itemID] = true
+    local crafts
+    for _, reagent in ipairs(craft.reagents) do
+        local supply = OwnHeld(creator, reagent.itemID)
+            + OwnMakeable(creator, reagent.itemID, depth + 1, seen)
+        local possible = math.floor(supply / math.max(1, reagent.perCraft or 1))
+        if not crafts or possible < crafts then
+            crafts = possible
+        end
+    end
+    seen[itemID] = nil
+    return (crafts or 0) * math.max(1, craft.outputQty or 1)
+end
+
 local function NewSubQueue(
     parent,
     itemID,
@@ -557,19 +615,26 @@ function Queue.SyncSubCrafts()
                     local itemID = item.itemID
                     local skipped = queue.skipSub and queue.skipSub[itemID]
                     local sub = FindSub(queue.id, itemID)
+                    -- The crafter's own stock comes first: whatever they can
+                    -- make themselves is crafted, not mailed from an alt.
+                    -- Only the rest waits on other characters' stock.
                     local short = 0
-                    if item.missing > 0 and not skipped then
-                        short = item.missing - HeldByOthers(itemID, queue.creator)
-                    end
                     local crafter, craft
-                    if short > 0 then
+                    if item.missing > 0 and not skipped then
                         crafter, craft = ns.Craftables.Find(itemID, queue.creator)
+                        local fromOwn = 0
+                        if crafter == queue.creator then
+                            local makeable = OwnMakeable(queue.creator, itemID, (queue.depth or 0) + 1, {})
+                            fromOwn = math.min(item.missing, makeable)
+                        end
+                        local rest = item.missing - fromOwn
+                        short = fromOwn + math.max(0, rest - HeldByOthers(itemID, queue.creator))
                     end
                     -- Never a recipe that needs its own output.
                     if craft and craft.recipeID == queue.recipeID then
                         crafter, craft = nil, nil
                     end
-                    if crafter and craft then
+                    if short > 0 and crafter and craft then
                         local crafts = math.ceil(short / math.max(1, craft.outputQty or 1))
                         if not sub then
                             sub = NewSubQueue(queue, itemID, crafter, craft, crafts)

@@ -193,7 +193,7 @@ function Shopping.Build(creators)
                 Use(creator, itemID, item.inBags)
                 local short = item.need - item.inBags
                 if short > 0 then
-                    work[#work + 1] = { creator = creator, itemID = itemID, short = short }
+                    work[#work + 1] = { creator = creator, itemID = itemID, short = short, covered = item.covered or 0 }
                 end
             end
         end
@@ -228,6 +228,10 @@ function Shopping.Build(creators)
         TakeOwn("bank", "bank", mine and L["Your bank"] or string.format(L["%s's bank"], creator), "bank")
         TakeOwn("mail", "mail", mine and L["Your mail"] or string.format(L["%s's mail"], creator), "mail")
         TakeOwn("transit", "mailed", mine and L["Mailed to you"] or string.format(L["Mailed to %s"], creator), "mailed")
+
+        -- What the crafter's own sub-craft queue is making isn't asked
+        -- of other characters.
+        short = short - math.min(short, job.covered or 0)
 
         -- Other characters, most free first.
         if short > 0 then
