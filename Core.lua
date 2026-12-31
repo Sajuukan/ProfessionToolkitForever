@@ -8,7 +8,7 @@ local L = ns.L
 -- the current character's key and the slash command.
 -- ============================================================
 
-ns.VERSION = "1.2.0"
+ns.VERSION = "1.2.1-beta-1"
 ns.DB_VERSION = 1
 ns.PREFIX = "|cff33ccffProfession Toolkit|r: "
 
@@ -172,6 +172,7 @@ local function InitDatabase()
     db.nextQueueID = db.nextQueueID or 1
     db.vendorItems = db.vendorItems or {}
     db.craftables = db.craftables or {}
+    db.unknownReagents = db.unknownReagents or {}
     db.debugLog = db.debugLog or {}
     -- beta-5 saved a docked offset as a screen position; drop it.
     db.settings.queueWindowPoint = nil
@@ -227,11 +228,17 @@ SlashCmdList.PROFESSIONTOOLKITFOREVER = function(message)
         ns.Debug.Toggle(command == "debug clear" and "clear" or nil)
     elseif command == "probe" then
         ns.Companions.Probe()
+    elseif command == "unknown" then
+        ns.Craftables.ShowUnknownReagents()
+    elseif command == "report" then
+        ns.ShowReportProblem()
     elseif command == "" then
         ns.ToggleQueueWindow()
     else
         ns.Print("/ptf  - " .. L["show or hide the queue window"])
         ns.Print("/ptf options  - " .. L["open settings"])
         ns.Print("/ptf reset  - " .. L["remove all queues"])
+        ns.Print("/ptf unknown  - " .. L["list reagents Forever Categories doesn't know yet"])
+        ns.Print("/ptf report  - " .. L["show the address for reporting a problem"])
     end
 end

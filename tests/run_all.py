@@ -949,6 +949,67 @@ return table.concat({
 check("item uses: live build (Torbernite to Enchanting, Marefoil off Engineering, Hexxed Cloth added)",
       uses == "Enchanting,true,true,Tailoring,REAGENT", uses)
 
+# Report a problem: the address window in the Toolkit, Mailbox and Bank-it
+report = rt.eval("""function(ptf, bif)
+  local out = {}
+  local function try(show, name, url)
+    show()
+    local d = _G[name]
+    local box = d and d.box
+    local ok = d and d:IsShown() and box and box:GetText() == url
+    if ok then
+      box:SetText("typed over")
+      box.scripts.OnTextChanged(box, true)
+      ok = box:GetText() == url
+      box.scripts.OnEscapePressed(box)
+      ok = ok and not d:IsShown()
+    end
+    out[#out + 1] = tostring(ok)
+  end
+  try(ptf.ShowReportProblem, "ProfessionToolkitForeverReportDialog",
+      "https://github.com/Sajuukan/ProfessionToolkitForever/issues")
+  try(function() MailboxForever:ShowReportProblem() end, "MailboxForeverReportDialog",
+      "https://github.com/Sajuukan/MailboxForever/issues")
+  try(bif.ShowReportProblem, "BankItForeverReportDialog",
+      "https://github.com/Sajuukan/BankItForever/issues")
+  return table.concat(out, ",")
+end""")(PTF, BIF)
+check("report a problem: address window in all three, typing can't change it, Escape closes", report == "true,true,true", report)
+
+# Patch check: unknown trade goods from a profession's recipes are noted and listed
+unknown = rt.eval("""function(ptf)
+  local FC = LibStub:GetLibrary("ForeverCategories-1.0")
+  local savedSchematic = C_TradeSkillUI.GetRecipeSchematic
+  local savedInstant = C_Item.GetItemInfoInstant
+  C_Item.GetItemInfoInstant = function(id)
+    if id == 999002 then return id, nil, nil, nil, nil, 4, 0 end
+    return id, nil, nil, nil, nil, 7, 0
+  end
+  C_TradeSkillUI.GetRecipeSchematic = function()
+    return { reagentSlotSchematics = {
+      { reagentType = 1, required = true, quantityRequired = 2, reagents = { { itemID = 2319 } } },
+      { reagentType = 1, required = true, quantityRequired = 1, reagents = { { itemID = 999001 } } },
+      { reagentType = 1, required = true, quantityRequired = 1, reagents = { { itemID = 999002 } } },
+    } }
+  end
+  ptf.Craftables.CheckReagents(77001)
+  C_TradeSkillUI.GetRecipeSchematic = savedSchematic
+  local db = ProfessionToolkitForeverDB.unknownReagents
+  local noted = tostring(db[999001] ~= nil) .. "," .. tostring(db[2319] == nil) .. "," .. tostring(db[999002] == nil)
+  local before = #printed
+  ptf.Craftables.ShowUnknownReagents()
+  local listed = false
+  for i = before + 1, #printed do
+    if printed[i]:find("999001", 1, true) and printed[i]:find("Leatherworking", 1, true) then listed = true end
+  end
+  FC.ItemUses[999001] = { "R", { Leatherworking = 1 } }
+  ptf.Craftables.ShowUnknownReagents()
+  FC.ItemUses[999001] = nil
+  C_Item.GetItemInfoInstant = savedInstant
+  return noted .. "," .. tostring(listed) .. "," .. tostring(db[999001] == nil)
+end""")(PTF)
+check("patch check: unknown trade goods noted, listed with profession, dropped once known", unknown == "true,true,true,true,true", unknown)
+
 printed = [m for m in rt.eval("printed").values() if "error" in m.lower()]
 check("chat: no error messages printed", not printed, printed[:3])
 

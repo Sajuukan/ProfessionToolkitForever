@@ -1,5 +1,14 @@
 # Profession Toolkit Forever Changelog
 
+## 1.2.1-beta-1
+
+- Report a problem: a button at the top right of the settings page (and
+  /ptf report) shows the GitHub Issues address, selected and ready to copy.
+- Unknown reagents: opening a profession now quietly notes any reagent that
+  Forever Categories doesn't know yet (a new material after a game patch).
+  /ptf unknown lists them. Needs Forever Categories, which comes with
+  Mailbox Forever and Bank-it Forever.
+
 ## 1.2.0
 
 - Sub-crafts: when a queue needs something one of your characters can

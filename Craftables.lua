@@ -1,5 +1,7 @@
 local addonName, ns = ...
 
+local L = ns.L
+
 -- ============================================================
 -- Profession Toolkit Forever - Craftables
 -- When a character opens one of its professions, every recipe it
@@ -9,6 +11,11 @@ local addonName, ns = ...
 -- Saved as craftables[outputItemID][character] = {
 --   recipeID, recipeName, professionName, outputQty,
 --   reagents = { { itemID, perCraft } } }
+--
+-- The same scan is the patch check: any reagent that is a trade
+-- good or reagent but unknown to Forever Categories (when it's
+-- installed) is noted for /ptf unknown. Saved as
+-- unknownReagents[itemID] = { recipeName, professionName, seen }.
 -- ============================================================
 
 ns.Craftables = {}
@@ -54,6 +61,7 @@ local function ScanOpenProfession()
 
     for _, recipeID in ipairs(recipeIDs) do
         Craftables.Record(recipeID)
+        Craftables.CheckReagents(recipeID)
     end
 end
 
@@ -95,6 +103,102 @@ function Craftables.Record(recipeID)
 end
 
 -- ============================================================
+-- Patch check: reagents Forever Categories doesn't know
+-- ============================================================
+
+-- Item classes the library's material list is built from: trade
+-- goods, reagents, and Miscellaneous > Reagent.
+local CLASS_REAGENT = 5
+local CLASS_TRADE_GOODS = 7
+local CLASS_MISCELLANEOUS = 15
+local SUBCLASS_MISC_REAGENT = 1
+
+local function GetForeverCategories()
+    local libStub = _G.LibStub
+    if not libStub then
+        return nil
+    end
+    return libStub:GetLibrary("ForeverCategories-1.0", true)
+end
+
+local function IsMaterialClass(itemID)
+    if not C_Item.GetItemInfoInstant then
+        return false
+    end
+    local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(itemID)
+    return classID == CLASS_TRADE_GOODS
+        or classID == CLASS_REAGENT
+        or (classID == CLASS_MISCELLANEOUS and subclassID == SUBCLASS_MISC_REAGENT)
+end
+
+local function IsKnown(
+    library,
+    itemID
+)
+    return library:GetItemUses(itemID) ~= nil
+end
+
+-- Checks one recipe (learned or not) of the open profession.
+function Craftables.CheckReagents(recipeID)
+    local library = GetForeverCategories()
+    if not library or not library.GetItemUses then
+        return
+    end
+    local recipe = C_TradeSkillUI.GetRecipeInfo(recipeID)
+    if type(recipe) ~= "table" or recipe.isDummyRecipe or recipe.isRecraft or recipe.isSalvageRecipe then
+        return
+    end
+    local reagents = ns.Queue.ReadRecipe(recipeID)
+    if not reagents then
+        return
+    end
+    for _, reagent in ipairs(reagents) do
+        local itemID = reagent.itemID
+        if not ns.db.unknownReagents[itemID]
+            and not IsKnown(library, itemID)
+            and IsMaterialClass(itemID) then
+            ns.db.unknownReagents[itemID] = {
+                recipeName = recipe.name,
+                professionName = ProfessionNameFor(recipeID),
+                seen = time(),
+            }
+        end
+    end
+end
+
+-- Prints the list; drops entries the library has learned since.
+function Craftables.ShowUnknownReagents()
+    local library = GetForeverCategories()
+    if not library or not library.GetItemUses then
+        ns.Print(L["the unknown reagent check needs Forever Categories, which comes with Mailbox Forever and Bank-it Forever."])
+        return
+    end
+    local itemIDs = {}
+    for itemID in pairs(ns.db.unknownReagents) do
+        if IsKnown(library, itemID) then
+            ns.db.unknownReagents[itemID] = nil
+        else
+            itemIDs[#itemIDs + 1] = itemID
+        end
+    end
+    if #itemIDs == 0 then
+        ns.Print(L["no unknown reagents. Open your professions after a game patch to check again."])
+        return
+    end
+    table.sort(itemIDs)
+    ns.Print(string.format(L["%d reagents Forever Categories doesn't know yet:"], #itemIDs))
+    for _, itemID in ipairs(itemIDs) do
+        local entry = ns.db.unknownReagents[itemID]
+        local where = entry.recipeName or "?"
+        if entry.professionName then
+            where = entry.professionName .. ": " .. where
+        end
+        ns.Print(string.format("  %s (%d) - %s", ns.UI.ItemName(itemID), itemID, where))
+    end
+    ns.Print(L["please report these with /ptf report."])
+end
+
+-- ============================================================
 -- Lookup
 -- ============================================================
 
@@ -133,6 +237,7 @@ ns.On("NEW_RECIPE_LEARNED", function(recipeID)
     local id = ns.SafeNumber(recipeID)
     if id then
         Craftables.Record(id)
+        Craftables.CheckReagents(id)
     end
 end)
 
