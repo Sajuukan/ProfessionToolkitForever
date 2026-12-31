@@ -341,6 +341,10 @@ local function BuildCard(content)
         if not queue then
             return
         end
+        -- Same as Craft All: a "Replace enchant?" box comes first.
+        if ns.Profession.HandleReplaceEnchantPress() then
+            return
+        end
         if ns.Profession.IsShowingRecipe(queue.recipeID) then
             ns.Profession.CraftQueued(queue)
         else

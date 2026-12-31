@@ -492,18 +492,27 @@ end
 -- ============================================================
 -- Craft All
 -- One press does one step for this character's queues: accepts a
--- "Replace enchant?" box if one is showing, otherwise opens the next
--- craftable recipe or, when it's showing, crafts what's left of it.
+-- "Replace enchant?" box if one is showing (only with the setting
+-- on), otherwise opens the next craftable recipe or, when it's
+-- showing, crafts what's left of it.
 -- Sub-queues come first (their crafts feed the queue above), then
 -- oldest first. Every step comes from the player's press: the game
 -- needs a real click to start each craft.
 -- ============================================================
 
+-- The game's "Replace enchant?" boxes: the profession window's own
+-- (REPLACE_TRADESKILL_ENCHANT, seen on Forever 1.60.1) and the older
+-- one for enchants applied outside it.
+local REPLACE_ENCHANT_POPUPS = {
+    REPLACE_TRADESKILL_ENCHANT = true,
+    REPLACE_ENCHANT = true,
+}
+
 -- The game's "Replace enchant?" box, if showing.
 function Profession.FindReplaceEnchantPopup()
     for index = 1, (STATICPOPUP_NUMDIALOGS or 4) do
         local popup = _G["StaticPopup" .. index]
-        if type(popup) == "table" and popup.IsShown and popup:IsShown() and popup.which == "REPLACE_ENCHANT" then
+        if type(popup) == "table" and popup.IsShown and popup:IsShown() and REPLACE_ENCHANT_POPUPS[popup.which] then
             local accept = _G["StaticPopup" .. index .. "Button1"] or popup.button1
             if type(accept) == "table" and accept.Click then
                 return popup, accept
@@ -564,12 +573,28 @@ function Profession.NextCraftAllQueue()
     return ready[1]
 end
 
+-- For a craft button press (Craft All or a queue's Craft-it / Craft N)
+-- while a "Replace enchant?" box is showing: accepts it with the
+-- setting on, otherwise leaves it for the player. Returns true when
+-- the press was used for the box.
+function Profession.HandleReplaceEnchantPress()
+    if not Profession.FindReplaceEnchantPopup() then
+        return false
+    end
+    if ns.db.settings.autoReplaceEnchant then
+        AcceptReplaceEnchant()
+    else
+        ns.Print(L["answer the \"Replace enchant?\" box first, or turn on accepting it with the Craft buttons in the options."])
+    end
+    return true
+end
+
 function Profession.CraftAll()
     if InCombatLockdown() then
         ns.Print(L["not available in combat."])
         return
     end
-    if AcceptReplaceEnchant() then
+    if Profession.HandleReplaceEnchantPress() then
         return
     end
     if IsCrafting() then
@@ -597,7 +622,10 @@ end
 -- Text for the button's tooltip: what the next press does.
 function Profession.CraftAllNextStep()
     if Profession.FindReplaceEnchantPopup() then
-        return L["Accept the \"Replace enchant?\" box."]
+        if ns.db.settings.autoReplaceEnchant then
+            return L["Accept the \"Replace enchant?\" box."]
+        end
+        return L["Answer the \"Replace enchant?\" box first."]
     end
     local queue = Profession.NextCraftAllQueue()
     if not queue then
@@ -610,22 +638,16 @@ function Profession.CraftAllNextStep()
     return string.format(L["Open %s."], tostring(queue.recipeName))
 end
 
--- With the setting on, accept the box as soon as it appears. If the
--- game doesn't allow that without a click, the next Craft All press
--- accepts it instead.
-local function AfterReplaceEnchantShown()
-    if ns.db.settings.autoReplaceEnchant then
-        AcceptReplaceEnchant()
-    end
-    -- Lets Craft All accept the box even with nothing else ready.
-    ns.Fire("PTF_QUEUES_CHANGED")
-end
-
+-- The box doesn't come with a press, so it can't be accepted for the
+-- player (the game blocks it: "Interface action failed because of an
+-- AddOn"). Only refresh, so Craft All is ready to accept it.
 local function OnReplaceEnchant()
     if C_Timer and C_Timer.After then
-        C_Timer.After(0, AfterReplaceEnchantShown)
+        C_Timer.After(0, function()
+            ns.Fire("PTF_QUEUES_CHANGED")
+        end)
     else
-        AfterReplaceEnchantShown()
+        ns.Fire("PTF_QUEUES_CHANGED")
     end
 end
 
@@ -660,3 +682,15 @@ ns.On("TRADE_SKILL_LIST_UPDATE", function()
 end)
 
 ns.On("REPLACE_ENCHANT", OnReplaceEnchant)
+ns.On("REPLACE_TRADESKILL_ENCHANT", OnReplaceEnchant)
+
+-- In case the event isn't sent: notice the box itself being shown,
+-- so Craft All is ready to accept it. A post-hook runs after
+-- Blizzard's code and changes nothing in it.
+if hooksecurefunc and StaticPopup_Show then
+    hooksecurefunc("StaticPopup_Show", function(which)
+        if REPLACE_ENCHANT_POPUPS[which] then
+            OnReplaceEnchant()
+        end
+    end)
+end

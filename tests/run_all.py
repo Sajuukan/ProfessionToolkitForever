@@ -1035,36 +1035,45 @@ craftall = rt.eval("""function(ptf)
   states[901] = "ready"
   out[#out + 1] = tostring(ptf.Profession.NextCraftAllQueue())  -- nil: nothing in the bags
 
-  -- The enchant box: a press accepts it, and nothing else happens.
+  -- The enchant box. Setting off: a press leaves it alone (and doesn't
+  -- enchant again). On: a press accepts it. Never accepted by itself.
   local clicks = 0
-  StaticPopup1 = CreateFrame("Frame"); StaticPopup1.which = "REPLACE_ENCHANT"; StaticPopup1:Show()
+  StaticPopup1 = CreateFrame("Frame"); StaticPopup1.which = "REPLACE_TRADESKILL_ENCHANT"; StaticPopup1:Show()
   StaticPopup1Button1 = CreateFrame("Button")
   StaticPopup1Button1.Click = function() clicks = clicks + 1 end
+  local savedCraft = ptf.Profession.CraftQueued
+  local crafted = 0
+  ptf.Profession.CraftQueued = function() crafted = crafted + 1 end
+  db.settings.autoReplaceEnchant = false
   ptf.Profession.CraftAll()
-  out[#out + 1] = tostring(clicks)                               -- 1
-  -- Setting off: the box waits for a press. On: accepted at once.
-  db.settings.autoReplaceEnchant = false
-  FireEvent("REPLACE_ENCHANT"); RunTimers()
-  out[#out + 1] = tostring(clicks)                               -- still 1
+  out[#out + 1] = clicks .. "/" .. crafted                       -- 0/0
   db.settings.autoReplaceEnchant = true
-  FireEvent("REPLACE_ENCHANT"); RunTimers()
-  out[#out + 1] = tostring(clicks)                               -- 2
+  FireEvent("REPLACE_TRADESKILL_ENCHANT"); RunTimers()
+  out[#out + 1] = tostring(clicks)                               -- 0: never by itself
+  ptf.Profession.CraftAll()
+  out[#out + 1] = tostring(clicks)                               -- 1: the press accepts
+  StaticPopup1.which = "REPLACE_ENCHANT"
+  ptf.Profession.CraftAll()
+  out[#out + 1] = tostring(clicks)                               -- 2: older name too
+  -- A queue card's Craft button uses the same rule.
+  out[#out + 1] = tostring(ptf.Profession.HandleReplaceEnchantPress()) .. ":" .. clicks   -- true:3
   db.settings.autoReplaceEnchant = false
-  StaticPopup1:Hide()
+  out[#out + 1] = tostring(ptf.Profession.HandleReplaceEnchantPress()) .. ":" .. clicks   -- true:3, left alone
+  db.settings.autoReplaceEnchant = true
   -- Another kind of popup is never clicked.
-  StaticPopup1.which = "DELETE_ITEM"; StaticPopup1:Show()
-  db.settings.autoReplaceEnchant = true
-  FireEvent("REPLACE_ENCHANT"); RunTimers()
+  StaticPopup1.which = "DELETE_ITEM"
   ptf.Profession.CraftAll()
-  out[#out + 1] = tostring(clicks)                               -- still 2
+  out[#out + 1] = tostring(clicks)                               -- still 3
+  out[#out + 1] = tostring(ptf.Profession.HandleReplaceEnchantPress())                    -- false
   db.settings.autoReplaceEnchant = false
+  ptf.Profession.CraftQueued = savedCraft
   StaticPopup1:Hide(); StaticPopup1 = nil; StaticPopup1Button1 = nil
 
   db.queues, ptf.Queue.EvaluateCreator = savedQueues, savedEval
   return table.concat(out, ",")
 end""")(PTF)
-check("craft all: sub-craft first, then oldest; enchant box by press or setting, never another popup",
-      craftall == "902,901,nil,1,1,2,2", craftall)
+check("craft buttons: sub-craft first, then oldest; enchant box only by a press with the setting on, never another popup",
+      craftall == "902,901,nil,0/0,0,1,2,true:3,true:3,3,false", craftall)
 
 # Sub-crafts: the crafter's own materials come before an alt's stock
 ownfirst = rt.eval("""function(ptf)

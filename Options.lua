@@ -16,8 +16,8 @@ local CHECKBOXES = {
     { key = "showMinimapButton", label = L["Show the minimap button"] },
     {
         key = "autoReplaceEnchant",
-        label = L["Automatically accept 'Replace enchant?' when crafting"],
-        note = L["Your existing enchant will be replaced without asking. Useful when levelling Enchanting on your own gear."],
+        label = L["Enchanting: Craft buttons also accept 'Replace enchant?'"],
+        note = L["When the box is showing, pressing Craft All or a queue's Craft button replaces your existing enchant without asking. Useful when levelling Enchanting on your own gear."],
     },
 }
 

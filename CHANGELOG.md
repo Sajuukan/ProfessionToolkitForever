@@ -1,5 +1,27 @@
 # Profession Toolkit Forever Changelog
 
+## 1.3.0-beta-5
+
+- A queue's own Craft button (Craft-it / Craft N) now handles the
+  "Replace enchant?" box the same way as Craft All. The setting is renamed
+  "Enchanting: Craft buttons also accept 'Replace enchant?'".
+
+## 1.3.0-beta-4
+
+- The game blocks addons from accepting "Replace enchant?" without a press
+  ("Interface action failed because of an AddOn"), so nothing accepts it
+  automatically any more. The setting is now "Craft All also accepts
+  'Replace enchant?'": with it on, pressing Craft All while the box is
+  showing accepts it. With it off (the default), Craft All leaves the box
+  for you to answer and says so, instead of trying to enchant again.
+
+## 1.3.0-beta-3
+
+- Craft All and the Replace enchant setting now recognise the profession
+  window's own "Replace enchant?" box (REPLACE_TRADESKILL_ENCHANT on
+  Forever), so a press accepts it, or the setting does, instead of trying
+  to enchant again.
+
 ## 1.3.0-beta-2
 
 - Sub-crafts now use the crafter's own materials first. If the crafter can
