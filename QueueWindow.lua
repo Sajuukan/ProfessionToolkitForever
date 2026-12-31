@@ -30,6 +30,12 @@ local ROW_HEIGHT = 22
 local window
 local cardPool
 local sourceCards = {}     -- the "Where to get it" card (one, merged)
+local floatWindow          -- Where to get it as its own window
+local auctionHouseOpen = false
+local floatClosed = false      -- closed (X or Escape): hidden until the queue window or AH opens again
+local hidingFloat = false      -- our own Hide, not the player closing it
+local floatDragging = false
+local followMouseUp = false    -- GLOBAL_MOUSE_UP is listened for (ends a drag-out)
 local shownByDock = false
 local collapsed = {}
 local pendingRemove = {}   -- queueID -> true after the first click on X
@@ -644,14 +650,23 @@ end
 local function GetSourceCard(index)
     local card = sourceCards[index]
     if not card then
-        card = CreateFrame("Frame", nil, window.sourcesContent, "BackdropTemplate")
+        -- Moved to wherever it shows (queue window or its own window)
+        -- each time it's filled; the queue window may not exist yet.
+        card = CreateFrame("Frame", nil, window and window.sourcesContent or UIParent, "BackdropTemplate")
         card:SetWidth(CARD_WIDTH)
         UI.ApplyBackdrop(card, C.CARD, C.CARD_BORDER)
         local header = UI.CreateCardHeader(card, false)
         header.text:SetPoint("LEFT", header, "LEFT", 10, 0)
         card.header = header
         card.lines = {}
+        card.search = { buttons = {}, all = nil, items = {} }
         sourceCards[index] = card
+        if index == 1 then
+            ns.SetUpSourcesDrag(header)
+            ns.SourcesHeaderForTests = function()
+                return header
+            end
+        end
     end
     return card
 end
@@ -717,6 +732,15 @@ local function FillSourceCard(card, title, groups, width, whose)
         end
         top = top + 6
     end
+    for _, button in ipairs(card.search.buttons) do
+        button:Hide()
+    end
+    if card.search.all then
+        card.search.all:Hide()
+    end
+    local atAuctionHouse = ns.Shopping.IsAuctionHouseOpen()
+    local buttonIndex = 0
+
     for _, group in ipairs(groups) do
         index = index + 1
         local titleLine = GetSourceLine(card, index)
@@ -725,6 +749,79 @@ local function FillSourceCard(card, title, groups, width, whose)
         titleLine:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -top)
         local color = UI.Code(group.kind == "missing" and C.RED or C.SECTION)
         titleLine:SetText(color .. string.upper(group.title) .. "|r")
+
+        if group.kind == "missing" then
+            -- One line per item, with its auction price (Auctionator)
+            -- and, at the auction house, a Search button; Search all
+            -- on the heading.
+            local buttonWidth = atAuctionHouse and 64 or 0
+            if atAuctionHouse then
+                card.search.all = card.search.all or UI.CreateStyledButton(card, L["Search all"], 84, 18, function()
+                    ns.Shopping.SearchAuctionHouse(card.search.items or {})
+                end)
+                UI.SkinnableButton(card.search.all, "normal")
+                card.search.all:ClearAllPoints()
+                card.search.all:SetPoint("RIGHT", card, "TOPRIGHT", -10, -top - 6)
+                card.search.all:Show()
+            end
+            top = top + math.max(titleLine:GetStringHeight(), atAuctionHouse and 16 or 0) + 5
+
+            local allItems = {}
+            local total, priced, unpriced = 0, 0, 0
+            for _, item in ipairs(group.items) do
+                allItems[#allItems + 1] = item.itemID
+                index = index + 1
+                local line = GetSourceLine(card, index)
+                line:SetWidth(width - 20 - buttonWidth)
+                line:ClearAllPoints()
+                line:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -top)
+                local text = item.amount .. " " .. UI.ItemName(item.itemID)
+                local price = ns.Shopping.AuctionPrice(item.itemID)
+                if price then
+                    text = text .. UI.Code(C.GRAY) .. " - " .. string.format(L["%s each"], UI.FormatMoney(price)) .. "|r"
+                    total = total + price * item.amount
+                    priced = priced + 1
+                elseif ns.Shopping.HasAuctionator() then
+                    unpriced = unpriced + 1
+                end
+                line:SetText(text)
+                local lineHeight = line:GetStringHeight()
+                if atAuctionHouse then
+                    buttonIndex = buttonIndex + 1
+                    local button = card.search.buttons[buttonIndex]
+                    if not button then
+                        button = UI.CreateStyledButton(card, L["Search"], 60, 18, function(self)
+                            if self.itemID then
+                                ns.Shopping.SearchAuctionHouse({ self.itemID })
+                            end
+                        end)
+                        UI.SkinnableButton(button, "normal")
+                        card.search.buttons[buttonIndex] = button
+                    end
+                    button.itemID = item.itemID
+                    button:ClearAllPoints()
+                    button:SetPoint("RIGHT", card, "TOPRIGHT", -10, -top - 7)
+                    button:Show()
+                    lineHeight = math.max(lineHeight, 18)
+                end
+                top = top + lineHeight + 4
+            end
+            card.search.items = allItems
+            if priced > 0 then
+                index = index + 1
+                local line = GetSourceLine(card, index)
+                line:SetWidth(width - 20)
+                line:ClearAllPoints()
+                line:SetPoint("TOPLEFT", card, "TOPLEFT", 10, -top)
+                local text = string.format(L["About %s for all of it"], UI.FormatMoney(total))
+                if unpriced > 0 then
+                    text = text .. " " .. string.format(L["(no price yet for %d)"], unpriced)
+                end
+                line:SetText(UI.Code(C.GRAY) .. text .. "|r")
+                top = top + line:GetStringHeight() + 4
+            end
+            top = top + 6
+        else
         top = top + titleLine:GetStringHeight() + 3
 
         for _, entry in ipairs(group.lines) do
@@ -741,6 +838,7 @@ local function FillSourceCard(card, title, groups, width, whose)
             top = top + line:GetStringHeight() + 4
         end
         top = top + 6
+        end
     end
     local height = top + 4
     card:SetHeight(height)
@@ -748,10 +846,9 @@ local function FillSourceCard(card, title, groups, width, whose)
     return height
 end
 
--- Fills the one Where to get it card, merged across every crafter
--- whose queues are showing (yours first). Returns its height (0 when
--- there is nothing to get).
-local function FillSources()
+-- Every crafter whose queues are showing (yours first), their
+-- shopping groups, and whose bags the totals count.
+local function BuildSourceGroups()
     local crafters = {}
     if #ns.Queue.ListOwn() > 0 then
         crafters[1] = ns.playerKey
@@ -768,25 +865,252 @@ local function FillSources()
     for _, creator in ipairs(others) do
         crafters[#crafters + 1] = creator
     end
-
     local groups = #crafters > 0 and ns.Shopping.Build(crafters) or {}
+    local whose = "crafters"
+    if #crafters == 1 then
+        whose = crafters[1] == ns.playerKey and "your" or "their"
+    end
+    return groups, whose
+end
+
+-- ============================================================
+-- Where to get it as its own window
+-- Drag the card's title out of the queue window to float it;
+-- Re-attach puts it back. While the auction house is open it
+-- always floats beside it, and goes back when it closes. It shows
+-- with the queue window or at the auction house; X or Escape close
+-- it until one of those opens again.
+-- ============================================================
+
+local function IsFloating()
+    if ns.db.settings.sourcesDetached then
+        return true
+    end
+    return auctionHouseOpen and not floatClosed
+end
+
+local function ShouldShowFloat()
+    if floatClosed then
+        return false
+    end
+    return auctionHouseOpen or (window ~= nil and window:IsShown())
+end
+
+local function HideFloat()
+    if floatWindow and floatWindow:IsShown() then
+        hidingFloat = true
+        floatWindow:Hide()
+        hidingFloat = false
+    end
+end
+
+local function SaveFloatPosition()
+    local left, top = floatWindow:GetLeft(), floatWindow:GetTop()
+    if left and top then
+        ns.db.settings.sourcesPosition = { left = left, top = top }
+    end
+end
+
+local function PlaceFloat()
+    floatWindow:ClearAllPoints()
+    local saved = ns.db.settings.sourcesPosition
+    if saved then
+        floatWindow:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", saved.left, saved.top)
+    elseif auctionHouseOpen and AuctionHouseFrame and AuctionHouseFrame:IsShown() then
+        floatWindow:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT", 12, 0)
+    else
+        floatWindow:SetPoint("TOPLEFT", UIParent, "CENTER", 80, 200)
+    end
+end
+
+local UpdateSources
+
+local function Reattach()
+    ns.db.settings.sourcesDetached = false
+    if auctionHouseOpen then
+        -- Back in the queue window for the rest of this visit.
+        floatClosed = true
+    end
+    HideFloat()
+    if Refresh then
+        Refresh()
+    end
+end
+
+local function BuildFloatWindow()
+    if floatWindow then
+        return
+    end
+    floatWindow = UI.CreateStyledWindow("ProfessionToolkitForeverSourcesWindow", UIParent, WINDOW_WIDTH, 300, L["Where to get it"])
+    floatWindow:Hide()
+    UI.MakeMovable(floatWindow, SaveFloatPosition)
+    floatWindow:SetScale(ns.db.settings.scale or 1)
+    -- X and Escape close it (until the queue window or AH opens
+    -- again); Re-attach puts it back in the queue window.
+    table.insert(UISpecialFrames, floatWindow:GetName())
+    floatWindow:SetScript("OnHide", function()
+        if hidingFloat then
+            return
+        end
+        floatClosed = true
+        if Refresh then
+            Refresh()
+        end
+    end)
+
+    local reattach = UI.CreateStyledButton(floatWindow, L["Re-attach"], 84, 20, Reattach)
+    UI.SkinnableButton(reattach, "normal")
+    reattach:SetPoint("RIGHT", floatWindow.closeButton, "LEFT", -4, 0)
+    reattach:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Re-attach"])
+        GameTooltip:AddLine(L["Put Where to get it back in the queue window."], 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    reattach:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+    floatWindow.reattach = reattach
+
+    local scroll, content = UI.CreateScrollArea(floatWindow, CARD_WIDTH, 200)
+    scroll:SetPoint("TOPLEFT", floatWindow, "TOPLEFT", MARGIN, -40)
+    floatWindow.scroll = scroll
+    floatWindow.content = content
+    PlaceFloat()
+end
+
+-- Fills the floating window (or hides it when there is nothing to get).
+local function FillFloat(groups, whose)
+    if #groups == 0 or not ShouldShowFloat() then
+        HideFloat()
+        return
+    end
+    BuildFloatWindow()
+    local card = GetSourceCard(1)
+    card:SetParent(floatWindow.content)
+    card:ClearAllPoints()
+    card:SetPoint("TOPLEFT", floatWindow.content, "TOPLEFT", 0, 0)
+    local total = FillSourceCard(card, L["Where to get it"], groups, CARD_WIDTH, whose)
+    local screenHeight = UIParent:GetHeight() / floatWindow:GetScale()
+    local height = math.min(total, MAX_SOURCES_HEIGHT + 200, math.max(160, screenHeight - 120))
+    local overflow = total > height + 1
+    floatWindow.scroll:SetHeight(height)
+    floatWindow.content:SetHeight(math.max(total, 1))
+    UI.UpdateScrollBar(floatWindow.scroll, total)
+    floatWindow:SetWidth(overflow and WINDOW_WIDTH + BAR_WIDTH or WINDOW_WIDTH)
+    floatWindow:SetHeight(40 + height + 12)
+    if not floatWindow:IsShown() then
+        PlaceFloat()
+        floatWindow:Show()
+    end
+end
+
+-- Fills Where to get it wherever it lives now. Returns its height in
+-- the queue window (0 when it's floating or empty).
+UpdateSources = function()
+    local groups, whose = BuildSourceGroups()
     for index = 2, #sourceCards do
         sourceCards[index]:Hide()
     end
-    if #groups == 0 then
+    if IsFloating() then
+        FillFloat(groups, whose)
+        return 0
+    end
+    if not floatDragging then
+        HideFloat()
+    end
+    if #groups == 0 or not window then
         if sourceCards[1] then
             sourceCards[1]:Hide()
         end
         return 0
     end
-    local whose = "crafters"
-    if #crafters == 1 then
-        whose = crafters[1] == ns.playerKey and "your" or "their"
-    end
     local card = GetSourceCard(1)
+    card:SetParent(window.sourcesContent)
     card:ClearAllPoints()
     card:SetPoint("TOPLEFT", window.sourcesContent, "TOPLEFT", 0, 0)
     return FillSourceCard(card, L["Where to get it"], groups, CARD_WIDTH, whose)
+end
+
+-- For the tests: run UpdateSources as if the queue window weren't
+-- built yet and no card existed (as after a reload).
+function ns.SourcesCardsForTests(replace)
+    if replace then
+        sourceCards = replace
+    end
+    return sourceCards
+end
+
+function ns.UpdateSourcesForTests(withoutWindow)
+    local savedWindow = window
+    if withoutWindow then
+        window = nil
+        sourceCards = {}
+    end
+    local ok, problem = pcall(UpdateSources)
+    window = savedWindow
+    if not ok then
+        error(problem, 0)
+    end
+end
+
+-- The card's title: drag it out of the queue window to float it, or
+-- drag it to move the floating window.
+function ns.SetUpSourcesDrag(header)
+    header:EnableMouse(true)
+    header:RegisterForDrag("LeftButton")
+    header:SetScript("OnDragStart", function()
+        if InCombatLockdown() then
+            return
+        end
+        if not IsFloating() then
+            ns.db.settings.sourcesDetached = true
+            floatClosed = false
+            UpdateSources()
+            if not floatWindow or not floatWindow:IsShown() then
+                return
+            end
+            -- Start under the cursor, then follow it.
+            local scale = floatWindow:GetEffectiveScale()
+            local x, y = GetCursorPosition()
+            floatWindow:ClearAllPoints()
+            floatWindow:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale - 60, y / scale + 15)
+            if Refresh then
+                Refresh()
+            end
+            -- The card moved into the new window mid-drag, so its own
+            -- drag-stop never comes. Follow the mouse only when the
+            -- mouse-up anywhere on screen can end it; otherwise it just
+            -- drops under the cursor, to be moved by its title.
+            if not followMouseUp then
+                return
+            end
+        end
+        if floatWindow and floatWindow:IsShown() then
+            floatDragging = true
+            floatWindow:StartMoving()
+        end
+    end)
+    header:SetScript("OnDragStop", function()
+        if floatDragging and floatWindow then
+            floatWindow:StopMovingOrSizing()
+            SaveFloatPosition()
+        end
+        floatDragging = false
+    end)
+    header:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L["Where to get it"])
+        if IsFloating() then
+            GameTooltip:AddLine(L["Drag to move. Re-attach puts it back in the queue window."], 1, 1, 1, true)
+        else
+            GameTooltip:AddLine(L["Drag this title out of the queue window to make it its own window."], 1, 1, 1, true)
+        end
+        GameTooltip:Show()
+    end)
+    header:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
 end
 
 -- ============================================================
@@ -923,7 +1247,7 @@ Refresh = function()
 
     -- Where to get it: one card in its own scroll area under the queue
     -- list; its scrollbar turns on only past MAX_SOURCES_HEIGHT.
-    local sourcesTotal = FillSources()
+    local sourcesTotal = UpdateSources()
     local sourcesHeight = math.min(sourcesTotal, MAX_SOURCES_HEIGHT)
     -- Never so tall that the window leaves the screen.
     local screenHeight = UIParent:GetHeight() / window:GetScale()
@@ -1091,9 +1415,17 @@ local function BuildWindow()
     window.notice = notice
     window.noticeFlash = flash
 
-    window:SetScript("OnShow", Refresh)
+    window:SetScript("OnShow", function()
+        floatClosed = false
+        Refresh()
+    end)
     window:SetScript("OnHide", function()
         ns.CancelAutoClose()
+        -- A floating Where to get it goes with the queue window,
+        -- except at the auction house.
+        if not auctionHouseOpen then
+            HideFloat()
+        end
         -- Next time it opens empty, it stays open (no countdown).
         if #ns.Queue.List() == 0 then
             window.empty:Show()
@@ -1116,6 +1448,16 @@ function ns.ApplyQueueWindowScale(newScale)
         saved.top = saved.top * oldScale / newScale
     end
     window:SetScale(newScale)
+    if floatWindow then
+        local saved = ns.db.settings.sourcesPosition
+        local old = floatWindow:GetScale()
+        if saved and old > 0 then
+            saved.left = saved.left * old / newScale
+            saved.top = saved.top * old / newScale
+        end
+        floatWindow:SetScale(newScale)
+        PlaceFloat()
+    end
     Place()
     Refresh()
 end
@@ -1190,3 +1532,49 @@ end)
 
 ns.OnMessage("PTF_INVENTORY_CHANGED", Refresh)
 ns.OnMessage("PTF_REFRESH", Refresh)
+
+-- The floating Where to get it keeps up to date with the queue
+-- window closed too (Refresh covers it while that's open).
+local function RefreshFloating()
+    if (window and window:IsShown()) or not IsFloating() then
+        return
+    end
+    UpdateSources()
+end
+
+ns.OnMessage("PTF_QUEUES_CHANGED", RefreshFloating)
+ns.OnMessage("PTF_INVENTORY_CHANGED", RefreshFloating)
+ns.OnMessage("PTF_REFRESH", RefreshFloating)
+
+local function OnAuctionHouse(isOpen)
+    auctionHouseOpen = isOpen
+    if isOpen then
+        floatClosed = false
+    end
+    if window and window:IsShown() then
+        Refresh()
+    else
+        -- Shows it at the auction house; hides it when the AH closes
+        -- with the queue window closed.
+        UpdateSources()
+    end
+end
+
+-- Ends a drag that started on the card before it moved into the
+-- floating window (see ns.SetUpSourcesDrag).
+local function EndFloatDrag()
+    if floatDragging and floatWindow then
+        floatWindow:StopMovingOrSizing()
+        SaveFloatPosition()
+    end
+    floatDragging = false
+end
+
+followMouseUp = ns.On("GLOBAL_MOUSE_UP", EndFloatDrag) ~= false
+
+ns.On("AUCTION_HOUSE_SHOW", function()
+    OnAuctionHouse(true)
+end)
+ns.On("AUCTION_HOUSE_CLOSED", function()
+    OnAuctionHouse(false)
+end)

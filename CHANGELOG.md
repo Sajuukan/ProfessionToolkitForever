@@ -1,5 +1,37 @@
 # Profession Toolkit Forever Changelog
 
+## 1.3.0-beta-9
+
+- A floating Where to get it now goes with the queue window: it shows while
+  the queue window is open or at the auction house, and closes with the
+  queue window, when the auction house closes, and on Escape or its X.
+  After a reload it stays closed until one of those opens. Re-attach puts
+  it back in the queue window.
+
+## 1.3.0-beta-8
+
+- Fixed: with Where to get it detached, a reload gave "attempt to index
+  upvalue 'window'" errors until the queue window was opened.
+
+## 1.3.0-beta-7
+
+- Fixed: dragging Where to get it out of the queue window left the new
+  window stuck to the mouse. The drag now ends when you let go of the
+  mouse button.
+
+## 1.3.0-beta-6
+
+- Where to get it can be its own window: drag its title out of the queue
+  window. Re-attach (or the X) puts it back. Its position is remembered.
+- At the auction house, Where to get it always appears as its own window
+  beside it, and goes back when the auction house closes.
+- Not on any character: each item now has its own line, and at the auction
+  house a Search button, with Search all on the heading. With Auctionator,
+  these search its Shopping tab by exact name (Search all sends the whole
+  list). Without it, Blizzard's search box is used, one item at a time.
+- With Auctionator, each missing item shows its last seen auction price,
+  with a total.
+
 ## 1.3.0-beta-5
 
 - A queue's own Craft button (Craft-it / Craft N) now handles the

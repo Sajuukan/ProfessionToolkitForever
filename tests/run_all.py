@@ -1126,6 +1126,111 @@ end""")(PTF)
 check("sub-crafts: the crafter's own materials (and sub-crafts of them) come before an alt's stock",
       ownfirst == "2,2,4/2,2,true", ownfirst)
 
+# Where to get it: floats when dragged out or at the auction house; Search via Auctionator or Blizzard
+float = rt.eval("""function(ptf)
+  local out = {}
+  local db = ptf.db
+  for id in pairs(db.queues) do db.queues[id] = nil end
+  for b = 0, 7 do containers[b] = {} end
+  local me = ptf.GetCharacter(ptf.playerKey)
+  me.bank = {}; me.bags = {}; me.mail = {}
+  db.queues[970] = { id = 970, creator = ptf.playerKey, recipeID = 7001, recipeName = "Silk Thing",
+    count = 5, crafted = 0, reagents = { { itemID = 999101, perCraft = 2 }, { itemID = 999102, perCraft = 1 } },
+    created = 100, icon = 1, outputItemID = 7002 }
+  local win = ProfessionToolkitForeverQueueWindow
+  if win and not win:IsShown() then ptf.ToggleQueueWindow() end
+  ptf.Fire("PTF_QUEUES_CHANGED")
+  local function floatShown()
+    local f = ProfessionToolkitForeverSourcesWindow
+    return tostring(f ~= nil and f:IsShown())
+  end
+  out[#out + 1] = floatShown()                                         -- false: attached
+  -- Detached: floats. Re-attach puts it back.
+  db.settings.sourcesDetached = true
+  ptf.Fire("PTF_REFRESH")
+  out[#out + 1] = floatShown()                                         -- true
+  local f = ProfessionToolkitForeverSourcesWindow
+  -- Goes with the queue window; Escape (or X) closes it until the queue
+  -- window opens again.
+  ptf.ToggleQueueWindow()
+  local withQueueClosed = floatShown()                                 -- false
+  ptf.ToggleQueueWindow()
+  local withQueueOpen = floatShown()                                   -- true
+  f:Hide()
+  ptf.Fire("PTF_REFRESH")
+  local afterEscape = floatShown()                                     -- false (stays closed)
+  ptf.ToggleQueueWindow(); ptf.ToggleQueueWindow()
+  out[#out + 1] = withQueueClosed .. "/" .. withQueueOpen .. "/" .. afterEscape .. "/" .. floatShown()   -- false/true/false/true
+  f.reattach.scripts.OnClick(f.reattach)
+  out[#out + 1] = floatShown() .. "/" .. tostring(db.settings.sourcesDetached)   -- false/false
+
+  -- Dragged out by the title: floats and follows the mouse until the
+  -- button is released anywhere (the card's own drag-stop never comes).
+  local moving = false
+  f.StartMoving = function() moving = true end
+  f.StopMovingOrSizing = function() moving = false end
+  local header = ptf.SourcesHeaderForTests()
+  header.scripts.OnDragStart(header)
+  local during = moving
+  FireEvent("GLOBAL_MOUSE_UP", "LeftButton")
+  out[#out + 1] = floatShown() .. "/" .. tostring(during) .. "/" .. tostring(moving)   -- true/true/false
+  f.reattach.scripts.OnClick(f.reattach)
+
+  -- At the auction house it floats even when attached, with Search
+  -- buttons, Auctionator prices and Search all.
+  local searched
+  Auctionator = { API = { v1 = {
+    MultiSearchExact = function(caller, names) searched = caller .. ":" .. table.concat(names, "+") end,
+    GetAuctionPriceByItemID = function(caller, id) if id == 999101 then return 12000 end end,
+  } } }
+  AuctionHouseFrame = CreateFrame("Frame"); AuctionHouseFrame:Show()
+  FireEvent("AUCTION_HOUSE_SHOW")
+  out[#out + 1] = floatShown()                                         -- true
+  out[#out + 1] = tostring(TextShown("each") and TextShown("About ") and TextShown("(no price yet for 1)"))
+  local all = findButton("Search all")
+  all.scripts.OnClick(all)
+  out[#out + 1] = tostring(searched)                                   -- both names, exact
+  local one = findButton("Search")
+  one.scripts.OnClick(one)
+  out[#out + 1] = tostring(searched and searched:find("^Profession Toolkit Forever:Item99910%d$") ~= nil)
+  -- Without Auctionator: Blizzard's search box, first item.
+  Auctionator = nil
+  local typed, started
+  AuctionHouseFrame.SearchBar = { SearchBox = { SetText = function(_, t) typed = t end },
+    StartSearch = function() started = true end }
+  all.scripts.OnClick(all)
+  out[#out + 1] = tostring(typed) .. "/" .. tostring(started)          -- Item999101/true
+  -- Closing the auction house puts it back.
+  AuctionHouseFrame:Hide()
+  FireEvent("AUCTION_HOUSE_CLOSED")
+  out[#out + 1] = floatShown()                                         -- false
+  AuctionHouseFrame = nil
+
+  for id in pairs(db.queues) do db.queues[id] = nil end
+  for i = 1, 6 do RunTimers() end
+  if win and win:IsShown() then ptf.ToggleQueueWindow() end
+  return table.concat(out, ",")
+end""")(PTF)
+check("where to get it: floats when dragged out or at the AH, Re-attach, AH search with Auctionator or Blizzard, prices",
+      float == "false,true,false/true/false/true,false/false,true/true/false,true,true,Profession Toolkit Forever:Item999101+Item999102,true,Item999101/true,false", float)
+
+# Detached, then a reload: the floating window fills before the queue window exists
+detached_reload = rt.eval("""function(ptf)
+  local db = ptf.db
+  for id in pairs(db.queues) do db.queues[id] = nil end
+  db.queues[980] = { id = 980, creator = ptf.playerKey, recipeID = 7101, recipeName = "Needs Stuff",
+    count = 1, crafted = 0, reagents = { { itemID = 999201, perCraft = 3 } }, created = 100, icon = 1, outputItemID = 7102 }
+  db.settings.sourcesDetached = true
+  local savedCards = ptf.SourcesCardsForTests()
+  local ok, problem = pcall(ptf.UpdateSourcesForTests, true)
+  db.settings.sourcesDetached = false
+  ptf.SourcesCardsForTests(savedCards)
+  db.queues[980] = nil
+  if ProfessionToolkitForeverSourcesWindow then ProfessionToolkitForeverSourcesWindow:Hide() end
+  return tostring(ok) .. (ok and "" or (":" .. tostring(problem)))
+end""")(PTF)
+check("where to get it: detached before the queue window is built (after a reload) gives no error", detached_reload == "true", detached_reload)
+
 printed = [m for m in rt.eval("printed").values() if "error" in m.lower()]
 check("chat: no error messages printed", not printed, printed[:3])
 

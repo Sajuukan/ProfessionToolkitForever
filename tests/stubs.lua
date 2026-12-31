@@ -4,7 +4,7 @@ local function newFrame(name)
   local mt = {__index=function(t,k) return function(...) return nil end end}
   setmetatable(f, mt)
   f.Show=function(self) self.shown=true; if self.scripts.OnShow then self.scripts.OnShow(self) end; for _,h in ipairs(self.hooks.OnShow or {}) do h(self) end end
-  f.Hide=function(self) local was=self.shown; self.shown=false; if was then for _,h in ipairs(self.hooks.OnHide or {}) do h(self) end end end
+  f.Hide=function(self) local was=self.shown; self.shown=false; if was then if self.scripts.OnHide then self.scripts.OnHide(self) end; for _,h in ipairs(self.hooks.OnHide or {}) do h(self) end end end
   f.IsShown=function(self) return self.shown end
   f.SetShown=function(self,v) if v then self:Show() else self:Hide() end end
   f.SetScript=function(self,k,v) self.scripts[k]=v end
