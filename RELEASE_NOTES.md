@@ -1,2 +1,7 @@
-- **Sub-crafts:** when a queue needs something one of your characters can craft and no character has enough (Bolts of Woolen Cloth for Woolen Bags), a linked queue for the shortfall is added on whoever can craft it. Gather, Buy Reagents and Where to get it then cover its materials too (the Wool Cloth). It follows the shortfall and goes away when it's no longer needed; remove it with the X to stop it coming back for that queue.
-- **Craft-it crafts:** with the recipe showing in the profession window and everything in your bags, the button reads "Craft N" and crafts exactly the number still queued.
+- **Craft All:** one button at the bottom of the queue window works through this character's queues, sub-crafts first. Press it once per step: it opens the next recipe, then crafts what's left of it.
+- **Enchanting:** a new setting (off by default) lets Craft All, or a queue's Craft button, also accept the "Replace enchant?" box when you press it. Handy when levelling Enchanting on your own gear.
+- **Your own materials first:** if the crafter can make a missing material from what they already have (copper ore into copper bars into bronze bars), it's crafted instead of mailed from an alt. Alts are only asked for what's left.
+- **Where to get it as its own window:** drag its title out of the queue window. It opens beside the auction house automatically, and Re-attach puts it back.
+- **Auction house search:** items none of your characters have get a Search button at the AH, plus Search all. With Auctionator installed, it searches by exact name and shows each item's price with a total.
+- **Report a problem:** a button on the settings page (or /ptf report) shows the address to report bugs and ideas.
+- **New materials after a patch:** /ptf unknown lists any reagent the categories library doesn't know yet.

@@ -8,7 +8,7 @@ local L = ns.L
 -- the current character's key and the slash command.
 -- ============================================================
 
-ns.VERSION = "1.3.0-beta-10"
+ns.VERSION = "1.3.0"
 ns.DB_VERSION = 1
 ns.PREFIX = "|cff33ccffProfession Toolkit|r: "
 

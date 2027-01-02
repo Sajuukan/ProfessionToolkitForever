@@ -1,95 +1,41 @@
 # Profession Toolkit Forever Changelog
 
-## 1.3.0-beta-10
+## 1.3.0
 
-- Fixed: with debug recording on, clicking while a unit or nameplate was
-  under the mouse gave "attempt to compare local 'name' (a secret string
-  value)". Secret frame names are now noted as secret, not compared.
-
-## 1.3.0-beta-9
-
-- A floating Where to get it now goes with the queue window: it shows while
-  the queue window is open or at the auction house, and closes with the
-  queue window, when the auction house closes, and on Escape or its X.
-  After a reload it stays closed until one of those opens. Re-attach puts
-  it back in the queue window.
-
-## 1.3.0-beta-8
-
-- Fixed: with Where to get it detached, a reload gave "attempt to index
-  upvalue 'window'" errors until the queue window was opened.
-
-## 1.3.0-beta-7
-
-- Fixed: dragging Where to get it out of the queue window left the new
-  window stuck to the mouse. The drag now ends when you let go of the
-  mouse button.
-
-## 1.3.0-beta-6
-
-- Where to get it can be its own window: drag its title out of the queue
-  window. Re-attach (or the X) puts it back. Its position is remembered.
-- At the auction house, Where to get it always appears as its own window
-  beside it, and goes back when the auction house closes.
-- Not on any character: each item now has its own line, and at the auction
-  house a Search button, with Search all on the heading. With Auctionator,
-  these search its Shopping tab by exact name (Search all sends the whole
-  list). Without it, Blizzard's search box is used, one item at a time.
-- With Auctionator, each missing item shows its last seen auction price,
-  with a total.
-
-## 1.3.0-beta-5
-
-- A queue's own Craft button (Craft-it / Craft N) now handles the
-  "Replace enchant?" box the same way as Craft All. The setting is renamed
-  "Enchanting: Craft buttons also accept 'Replace enchant?'".
-
-## 1.3.0-beta-4
-
-- The game blocks addons from accepting "Replace enchant?" without a press
-  ("Interface action failed because of an AddOn"), so nothing accepts it
-  automatically any more. The setting is now "Craft All also accepts
-  'Replace enchant?'": with it on, pressing Craft All while the box is
-  showing accepts it. With it off (the default), Craft All leaves the box
-  for you to answer and says so, instead of trying to enchant again.
-
-## 1.3.0-beta-3
-
-- Craft All and the Replace enchant setting now recognise the profession
-  window's own "Replace enchant?" box (REPLACE_TRADESKILL_ENCHANT on
-  Forever), so a press accepts it, or the setting does, instead of trying
-  to enchant again.
-
-## 1.3.0-beta-2
-
-- Sub-crafts now use the crafter's own materials first. If the crafter can
-  make a missing material from what's in their own bags, bank or mail
-  (following their own recipes down, such as copper ore to copper bars to
-  bronze bars), a sub-craft queue makes it, even when an alt holds some.
-  Only what the crafter can't make is left for alts to mail. Alts' mail
-  panels, Gather, Buy Reagents and Where to get it no longer ask for what
-  the crafter's sub-craft queue is making.
-
-## 1.3.0-beta-1
-
-- Craft All: a button at the bottom of the queue window that works through
-  this character's queues, sub-crafts first, then oldest first. Each press
-  does the next step: opens the next recipe, crafts what's left of it, or
-  accepts a "Replace enchant?" box. The game needs a press for each craft,
-  so it can't run the whole queue by itself.
-- New setting, off by default: "Automatically accept 'Replace enchant?' when
-  crafting". With it on, the box is accepted as soon as it appears (handy
-  when levelling Enchanting on your own gear). If the game won't allow that,
-  the next Craft All press accepts it.
-
-## 1.2.1-beta-1
-
-- Report a problem: a button at the top right of the settings page (and
+- **Craft All:** a button at the bottom of the queue window that works
+  through this character's queues, sub-crafts first, then oldest first. Each
+  press does the next step: opens the next recipe, or crafts what's left of
+  it. The game needs a press for each craft, so it can't run the whole queue
+  by itself.
+- **Replace enchant:** new setting, off by default, "Enchanting: Craft
+  buttons also accept 'Replace enchant?'". With it on, pressing Craft All or
+  a queue's Craft button while that box is showing accepts it (handy when
+  levelling Enchanting on your own gear). With it off, the Craft buttons
+  leave the box for you and say so. Nothing accepts it by itself: the game
+  blocks that without a press.
+- **Sub-crafts use the crafter's own materials first:** whatever the crafter
+  can make from their own bags, bank or mail (following their own recipes
+  down, such as copper ore to copper bars to bronze bars) is crafted rather
+  than mailed from an alt. Only the rest is left for alts, and their mail
+  panels, Gather, Buy Reagents and Where to get it skip what a sub-craft is
+  making.
+- **Where to get it as its own window:** drag its title out of the queue
+  window; Re-attach puts it back. It shows with the queue window and at the
+  auction house, where it always appears beside the AH. Escape or its X
+  close it until the queue window or AH opens again. Its position is
+  remembered.
+- **Auction house search:** items on no character get a Search button at
+  the AH, with Search all on the heading. With Auctionator, these search its
+  Shopping tab by exact name; without it, Blizzard's search box is used, one
+  item at a time.
+- **Auction prices:** with Auctionator, each missing item shows its last seen
+  price, with a total.
+- **Report a problem:** a button at the top right of the settings page (and
   /ptf report) shows the GitHub Issues address, selected and ready to copy.
-- Unknown reagents: opening a profession now quietly notes any reagent that
-  Forever Categories doesn't know yet (a new material after a game patch).
-  /ptf unknown lists them. Needs Forever Categories, which comes with
-  Mailbox Forever and Bank-it Forever.
+- **Unknown reagents:** opening a profession quietly notes any reagent that
+  Forever Categories doesn't know yet (a new material after a game patch);
+  /ptf unknown lists them.
+- Fixed: the debug recorder's click log tripped over secret frame names.
 
 ## 1.2.0
 
