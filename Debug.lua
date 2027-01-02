@@ -33,19 +33,28 @@ function Debug.Log(text)
     end
 end
 
+-- A frame's name for the log. Some names are secret on Forever (a unit
+-- frame or nameplate under the mouse): those are never compared or
+-- printed, only noted.
 local function SafeName(frame)
     if type(frame) ~= "table" then
-        return tostring(frame)
+        return ns.IsSecret(frame) and "(secret)" or tostring(frame)
     end
     if frame.GetDebugName then
         local ok, name = pcall(frame.GetDebugName, frame)
-        if ok and name and name ~= "" then
+        if ok and ns.IsSecret(name) then
+            return "(frame with a secret name)"
+        end
+        if ok and type(name) == "string" and name ~= "" then
             return name
         end
     end
     if frame.GetName then
         local ok, name = pcall(frame.GetName, frame)
-        if ok and name then
+        if ok and ns.IsSecret(name) then
+            return "(frame with a secret name)"
+        end
+        if ok and type(name) == "string" then
             return name
         end
     end

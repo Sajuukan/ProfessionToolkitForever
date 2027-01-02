@@ -1231,6 +1231,82 @@ detached_reload = rt.eval("""function(ptf)
 end""")(PTF)
 check("where to get it: detached before the queue window is built (after a reload) gives no error", detached_reload == "true", detached_reload)
 
+# Bank-it advanced mode: a material button opens a pick list; All buttons unchanged
+advanced = rt.eval("""function(bif)
+  local out = {}
+  local db = bif.db
+  for b = 0, 7 do containers[b] = {} end
+  containers[0][1] = { itemID = 2589, stackCount = 20 }   -- Linen Cloth
+  containers[0][2] = { itemID = 2592, stackCount = 5 }    -- Wool Cloth
+  containers[0][3] = { itemID = 4306, stackCount = 3 }    -- Silk Cloth
+  containers[0][4] = { itemID = 2770, stackCount = 7 }    -- Copper Ore (not cloth)
+  local savedContext, savedStart = bif.context, bif.StartJob
+  bif.context = "bank"
+  local started
+  bif.StartJob = function(jobMode, matcher, label)
+    local ids = {}
+    for _, id in ipairs({ 2589, 2592, 4306, 2770 }) do
+      if matcher(id) then ids[#ids + 1] = id end
+    end
+    started = jobMode .. ":" .. table.concat(ids, "+")
+  end
+  -- A material button and an All button from the real panel.
+  local cloth, all
+  for _, button in ipairs(bif.MainButtons or {}) do
+    if button.sub and not cloth and button.matcher(2589) and button.matcher(4306) and not button.matcher(2770) then cloth = button end
+    if not button.sub and not all then all = button end
+  end
+  out[#out + 1] = tostring(cloth ~= nil and all ~= nil)
+  -- Off: the material button moves everything, as before.
+  db.advancedMode = nil
+  cloth.scripts.OnClick(cloth, "LeftButton")
+  out[#out + 1] = tostring(started)
+  -- On: it opens the list instead, nothing ticked, button greyed.
+  started = nil
+  bif.SetAdvancedMode(true)
+  cloth.scripts.OnClick(cloth, "LeftButton")
+  local picker = BankItForeverPicker
+  local rows, shown = bif.Picker.RowsForTests()
+  out[#out + 1] = tostring(started) .. "/" .. tostring(picker:IsShown()) .. "/" .. #shown
+  out[#out + 1] = tostring(rows[1].box:GetChecked()) .. "/" .. tostring(picker.action.enabled)
+  -- Tick Wool only and put in: only Wool moves.
+  for _, row in ipairs(rows) do
+    if row.itemID == 2592 then row.box:SetChecked(true); row.box.scripts.OnClick(row.box) end
+  end
+  out[#out + 1] = tostring(picker.action.enabled)
+  picker.action.scripts.OnClick(picker.action)
+  out[#out + 1] = tostring(started)
+  -- All ticks every listed item (and selects only; it doesn't move).
+  started = nil
+  picker.allBox:SetChecked(true); picker.allBox.scripts.OnClick(picker.allBox)
+  out[#out + 1] = tostring(started)
+  picker.action.scripts.OnClick(picker.action)
+  out[#out + 1] = tostring(started)
+  -- Right-click: the bank side; nothing there, so it says so.
+  cloth.scripts.OnClick(cloth, "RightButton")
+  rows, shown = bif.Picker.RowsForTests()
+  out[#out + 1] = #shown .. "/" .. tostring(picker.empty:IsShown()) .. "/" .. tostring(picker.empty:GetText())
+  -- Items that leave the bags drop off the list.
+  cloth.scripts.OnClick(cloth, "LeftButton")
+  containers[0][1] = nil
+  bif.Picker.Refresh()
+  rows, shown = bif.Picker.RowsForTests()
+  out[#out + 1] = tostring(#shown)
+  -- All buttons still move everything with advanced mode on.
+  started = nil
+  all.scripts.OnClick(all, "LeftButton")
+  out[#out + 1] = tostring(started ~= nil and started:find("^deposit:") ~= nil)
+  -- Closing the bank closes the list.
+  bif.OnContextChanged(nil)
+  out[#out + 1] = tostring(picker:IsShown())
+  bif.SetAdvancedMode(false)
+  bif.context, bif.StartJob = savedContext, savedStart
+  for b = 0, 7 do containers[b] = {} end
+  return table.concat(out, ",")
+end""")(BIF)
+check("bank-it advanced mode: pick list on material buttons, only ticked items move, All unchanged",
+      advanced == "true,deposit:2589+2592+4306,nil/true/3,false/false,true,deposit:2592,nil,deposit:2589+2592+4306,0/true/No Tailoring: Cloth in the bank.,2,true,false", advanced)
+
 printed = [m for m in rt.eval("printed").values() if "error" in m.lower()]
 check("chat: no error messages printed", not printed, printed[:3])
 

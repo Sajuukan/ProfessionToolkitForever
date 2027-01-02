@@ -1,7 +1,7 @@
 -- Minimal WoW API stubs for load/flow testing.
 local function newFrame(name)
   local f = {shown=false, scripts={}, hooks={}, text=""}
-  local mt = {__index=function(t,k) return function(...) return nil end end}
+  local mt = {__index=function(t,k) if type(k) == "string" and k:match("^%l") then return nil end return function(...) return nil end end}
   setmetatable(f, mt)
   f.Show=function(self) self.shown=true; if self.scripts.OnShow then self.scripts.OnShow(self) end; for _,h in ipairs(self.hooks.OnShow or {}) do h(self) end end
   f.Hide=function(self) local was=self.shown; self.shown=false; if was then if self.scripts.OnHide then self.scripts.OnHide(self) end; for _,h in ipairs(self.hooks.OnHide or {}) do h(self) end end end
@@ -12,6 +12,9 @@ local function newFrame(name)
   f.CreateFontString=function() local fs=newFrame(); fontstrings=fontstrings or {}; table.insert(fontstrings,fs); return fs end
   f.SetText=function(self,t) self.text=t end
   f.GetText=function(self) return self.text end
+  f.SetChecked=function(self,v) self.checked=v and true or false end
+  f.GetChecked=function(self) return self.checked == true end
+  f.IsEnabled=function(self) return self.enabled ~= false end
   f.GetStringHeight=function() return 12 end
   f.GetStringWidth=function() return 60 end
   f.CreateTexture=function() return newFrame() end
@@ -127,3 +130,7 @@ C_TradeSkillUI.CloseTradeSkill=function() closedTS=true end
 UIParent.GetRight=function() return 1920 end
 
 C_Texture={GetAtlasInfo=function(n) return (n=="minimal-scrollbar-arrow-top" or n=="minimal-scrollbar-arrow-top-over") and {} or nil end}
+
+-- The game's table helper.
+wipe = wipe or function(t) for k in pairs(t) do t[k] = nil end return t end
+C_Item.GetItemInfo = C_Item.GetItemInfo or function(id) return "Item" .. tostring(id) end

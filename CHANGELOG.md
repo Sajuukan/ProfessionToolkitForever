@@ -1,5 +1,11 @@
 # Profession Toolkit Forever Changelog
 
+## 1.3.0-beta-10
+
+- Fixed: with debug recording on, clicking while a unit or nameplate was
+  under the mouse gave "attempt to compare local 'name' (a secret string
+  value)". Secret frame names are now noted as secret, not compared.
+
 ## 1.3.0-beta-9
 
 - A floating Where to get it now goes with the queue window: it shows while
